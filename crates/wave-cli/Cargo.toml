@@ -1,0 +1,28 @@
+[package]
+name = "wave-cli"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+description = "Command-line interface for the Wave aligner (index / align / count / gpu)."
+
+[[bin]]
+name = "wave"
+path = "src/main.rs"
+
+[dependencies]
+wave-core = { path = "../wave-core" }
+wave-io = { path = "../wave-io" }
+wave-gpu = { path = "../wave-gpu" }
+clap = { workspace = true }
+anyhow = { workspace = true }
+rayon = { workspace = true }
+
+[features]
+default = []
+# Propagate the CUDA backend to wave-gpu (runtime NVIDIA driver required).
+cuda = ["wave-gpu/cuda"]
+# Propagate the HydraMPP distributed executor to wave-core.
+hydra = ["wave-core/hydra"]

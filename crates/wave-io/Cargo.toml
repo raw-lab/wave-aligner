@@ -1,0 +1,16 @@
+[package]
+name = "wave-io"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+description = "I/O for Wave: streaming FASTA/FASTQ (gzip-aware), SAM/BAM writers, and feature counts."
+
+[dependencies]
+wave-core = { path = "../wave-core" }
+# Pure-Rust DEFLATE (miniz_oxide backend) — no system zlib, keeps the build 100% Rust.
+flate2 = { version = "1.0", default-features = false, features = ["rust_backend"] }
+
+[dev-dependencies]

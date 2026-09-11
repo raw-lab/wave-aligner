@@ -1,0 +1,20 @@
+[package]
+name = "wave-gpu"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+description = "Optional GPU (CUDA) batch-Hamming backend for Wave, with an always-available CPU fallback."
+
+[dependencies]
+wave-core = { path = "../wave-core" }
+# Same pin/feature set as wave-core: cuda-12040 ships prebuilt bindings (no CUDA
+# toolkit needed at build time); the driver is dlopen'd at runtime.
+cudarc = { version = "0.11", optional = true, default-features = false, features = ["std", "driver", "nvrtc", "cuda-12040"] }
+
+[features]
+default = []
+# Enable the CUDA batch-Hamming kernel. Requires an NVIDIA driver at runtime.
+cuda = ["dep:cudarc"]
