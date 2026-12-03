@@ -1,0 +1,9 @@
+ill {"wave21": 0.778, "wave22dp": 0.783, "wave22wfa": 0.78} {"wave21": 1.427, "wave22dp": 1.457, "wave22wfa": 1.449} {"wave21": 0.039, "wave22dp": 0.035, "wave22wfa": 0.042}
+ont_raw {"wave21": 1.242, "wave22dp": 1.242, "wave22wfa": 1.177} {"wave21": 2.345, "wave22dp": 2.404, "wave22wfa": 2.277} {"wave21": 0.504, "wave22dp": 0.583, "wave22wfa": 0.495}
+ont_pol {"wave21": 0.783, "wave22dp": 0.813, "wave22wfa": 0.759} {"wave21": 1.494, "wave22dp": 1.544, "wave22wfa": 1.444} {"wave21": 0.075, "wave22dp": 0.082, "wave22wfa": 0.08}
+hifi {"wave21": 1.149, "wave22dp": 1.104, "wave22wfa": 1.126} {"wave21": 2.22, "wave22dp": 2.12, "wave22wfa": 2.174} {"wave21": 0.114, "wave22dp": 0.117, "wave22wfa": 0.113}
+real10k {"wave21": 2.906, "wave22dp": 2.973, "wave22wfa": 2.96} {"wave21": 5.694, "wave22dp": 5.848, "wave22wfa": 5.799} {"wave21": 1.645, "wave22dp": 1.66, "wave22wfa": 1.866}
+real200mb {"wave21": 7.341, "wave22dp": 7.076, "wave22wfa": 7.305} {"wave21": 14.504, "wave22dp": 13.942, "wave22wfa": 14.451} {"wave21": 4.664, "wave22dp": 4.71, "wave22wfa": 4.671}
+rna_tx {"wave21": 17.79, "wave22dp": 17.251, "wave22wfa": 17.73} {"wave21": 34.912, "wave22dp": 34.003, "wave22wfa": 34.852} {"wave21": 0.944, "wave22dp": 1.001, "wave22wfa": 1.05}
+rna_genome {"wave21": 10.044, "wave22dp": 9.979, "wave22wfa": 10.077} {"wave21": 19.445, "wave22dp": 19.314, "wave22wfa": 19.566} {"wave21": 0.188, "wave22dp": 0.182, "wave22wfa": 0.207}
+STAGE3 DONE

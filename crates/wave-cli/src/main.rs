@@ -23,6 +23,7 @@ use clap::{Args, Parser, Subcommand};
 use rayon::prelude::*;
 
 use wave_core::align::{AlnHit, ReadAlignment};
+use wave_core::dp::GapFill;
 use wave_core::mapper::{Kind, MapOpts, Mapper, ReadMap, Scratch};
 use wave_core::mmidx::{BuildOpts, MmIndex};
 use wave_io::bam::BamWriter;
@@ -219,6 +220,17 @@ pub(crate) struct MapArgs {
     /// Max predecessors examined per anchor in chaining (overrides preset).
     #[arg(long)]
     pub max_iter: Option<usize>,
+    /// Kernel for between-anchor gaps: dp (banded gap-affine DP) or wfa
+    /// (gap-affine wavefront alignment over the same band, DP fallback).
+    #[arg(long, default_value = "dp", value_parser = ["dp", "wfa"])]
+    pub gap_fill: String,
+    /// WFA work budget per gap, percent of the DP's cell count (--gap-fill wfa).
+    #[arg(long, default_value_t = wave_core::dp::WFA_BUDGET_PCT)]
+    pub wfa_budget: u32,
+    /// WFA work allowance per read, percent of the DP cells it replaces
+    /// (--gap-fill wfa).
+    #[arg(long, default_value_t = wave_core::dp::WFA_READ_PCT)]
+    pub wfa_read: u32,
     /// Megabases per batch sent to a HydraMPP node (and per `count` batch).
     #[arg(long, default_value_t = 8)]
     batch_mb: usize,
@@ -251,7 +263,16 @@ impl MapArgs {
         if let Some(x) = self.max_iter {
             o.max_iter = x;
         }
+        o.gap_fill = self.gap_fill();
         Ok(o)
+    }
+
+    pub(crate) fn gap_fill(&self) -> GapFill {
+        if self.gap_fill == "wfa" {
+            GapFill::Wfa { budget_pct: self.wfa_budget, read_pct: self.wfa_read }
+        } else {
+            GapFill::Dp
+        }
     }
 }
 
@@ -573,6 +594,8 @@ fn cmd_align(a: AlignArgs) -> Result<()> {
             let c = wave_core::mapper::GAPH[i].load(std::sync::atomic::Ordering::Relaxed);
             eprintln!("[gap] {:>9}  dp-calls {:>9}  cells {:>12}", lab, n, c);
         }
+        let w = |i: usize| wave_core::mapper::WFAC[i].load(std::sync::atomic::Ordering::Relaxed);
+        eprintln!("[wfa] gaps aligned {}  declined to DP {}  work units {}", w(0), w(1), w(2));
     }
     eprintln!(
         "[wave] {} reads, {} mapped ({:.2}%), preset {}, repeat occ>{} masked, {:.2}s",

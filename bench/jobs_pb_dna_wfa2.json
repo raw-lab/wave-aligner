@@ -1,0 +1,126 @@
+[
+ {
+  "id": "build/wave22wfa/ill",
+  "cmd": "/home/claude/wave/target/release/wave align -q -r ref/grch38_chr21.fa chr21/ill_se.fq -p sr -t 2 --gap-fill wfa",
+  "out": "out/pb_wave22wfa_ill.sam",
+  "timeout": 3600,
+  "eval": [
+   "truth",
+   "chr21/ill_se.truth"
+  ],
+  "evals": {
+   "zero_error": [
+    "/home/claude/bench/zero_err.py",
+    "{out}",
+    "chr21/ill_se.truth"
+   ]
+  }
+ },
+ {
+  "id": "pre/wave22wfa/ill",
+  "cmd": "/home/claude/wave/target/release/wave align -q -x out/pb_chr21.wave22wfa.wav2 chr21/ill_se.fq -p sr -t 2 --gap-fill wfa",
+  "out": "/dev/null",
+  "timeout": 3600
+ },
+ {
+  "id": "build/wave22wfa/ont_raw",
+  "cmd": "/home/claude/wave/target/release/wave align -q -r ref/grch38_chr21.fa chr21/ont_raw.fq -p ont -t 2 --gap-fill wfa",
+  "out": "out/pb_wave22wfa_ont_raw.sam",
+  "timeout": 3600,
+  "eval": [
+   "truth",
+   "chr21/ont_raw.truth"
+  ],
+  "evals": {
+   "zero_error": [
+    "/home/claude/bench/zero_err.py",
+    "{out}",
+    "chr21/ont_raw.truth"
+   ]
+  }
+ },
+ {
+  "id": "pre/wave22wfa/ont_raw",
+  "cmd": "/home/claude/wave/target/release/wave align -q -x out/pb_chr21.wave22wfa.wav2 chr21/ont_raw.fq -p ont -t 2 --gap-fill wfa",
+  "out": "/dev/null",
+  "timeout": 3600
+ },
+ {
+  "id": "build/wave22wfa/ont_pol",
+  "cmd": "/home/claude/wave/target/release/wave align -q -r ref/grch38_chr21.fa chr21/ont_pol.fq -p ont-hq -t 2 --gap-fill wfa",
+  "out": "out/pb_wave22wfa_ont_pol.sam",
+  "timeout": 3600,
+  "eval": [
+   "truth",
+   "chr21/ont_pol.truth"
+  ],
+  "evals": {
+   "zero_error": [
+    "/home/claude/bench/zero_err.py",
+    "{out}",
+    "chr21/ont_pol.truth"
+   ]
+  }
+ },
+ {
+  "id": "pre/wave22wfa/ont_pol",
+  "cmd": "/home/claude/wave/target/release/wave align -q -x out/pb_chr21.wave22wfa.wav2 chr21/ont_pol.fq -p ont-hq -t 2 --gap-fill wfa",
+  "out": "/dev/null",
+  "timeout": 3600
+ },
+ {
+  "id": "build/wave22wfa/hifi",
+  "cmd": "/home/claude/wave/target/release/wave align -q -r ref/grch38_chr21.fa chr21/hifi.fq -p hifi -t 2 --gap-fill wfa",
+  "out": "out/pb_wave22wfa_hifi.sam",
+  "timeout": 3600,
+  "eval": [
+   "truth",
+   "chr21/hifi.truth"
+  ],
+  "evals": {
+   "zero_error": [
+    "/home/claude/bench/zero_err.py",
+    "{out}",
+    "chr21/hifi.truth"
+   ]
+  }
+ },
+ {
+  "id": "pre/wave22wfa/hifi",
+  "cmd": "/home/claude/wave/target/release/wave align -q -x out/pb_chr21.wave22wfa.wav2 chr21/hifi.fq -p hifi -t 2 --gap-fill wfa",
+  "out": "/dev/null",
+  "timeout": 3600
+ },
+ {
+  "id": "build/wave22wfa/real10k",
+  "cmd": "/home/claude/wave/target/release/wave align -q -r ref/grch38_chr21.fa real/real10k.fq -p ont -t 2 --gap-fill wfa",
+  "out": "out/pb_wave22wfa_real10k.sam",
+  "timeout": 3600,
+  "eval": [
+   "real"
+  ],
+  "evals": {}
+ },
+ {
+  "id": "pre/wave22wfa/real10k",
+  "cmd": "/home/claude/wave/target/release/wave align -q -x out/pb_chr21.wave22wfa.wav2 real/real10k.fq -p ont -t 2 --gap-fill wfa",
+  "out": "/dev/null",
+  "timeout": 3600
+ },
+ {
+  "id": "build/wave22wfa/real200mb",
+  "cmd": "/home/claude/wave/target/release/wave align -q -r ref/grch38_chr21.fa real/real200mb.fq -p ont -t 2 --gap-fill wfa",
+  "out": "out/pb_wave22wfa_real200mb.sam",
+  "timeout": 3600,
+  "eval": [
+   "real"
+  ],
+  "evals": {}
+ },
+ {
+  "id": "pre/wave22wfa/real200mb",
+  "cmd": "/home/claude/wave/target/release/wave align -q -x out/pb_chr21.wave22wfa.wav2 real/real200mb.fq -p ont -t 2 --gap-fill wfa",
+  "out": "/dev/null",
+  "timeout": 3600
+ }
+]

@@ -1,0 +1,8 @@
+ill {"wave21": 0.85, "wave22dp": 0.87, "wave22wfa": 0.825} {"wave21": 0.038, "wave22dp": 0.036, "wave22wfa": 0.043}
+ont_raw {"wave21": 1.242, "wave22dp": 1.303, "wave22wfa": 1.206} {"wave21": 0.567, "wave22dp": 0.541, "wave22wfa": 0.453}
+ont_pol {"wave21": 0.878, "wave22dp": 0.82, "wave22wfa": 0.827} {"wave21": 0.083, "wave22dp": 0.104, "wave22wfa": 0.086}
+hifi {"wave21": 1.308, "wave22dp": 1.233, "wave22wfa": 1.196} {"wave21": 0.134, "wave22dp": 0.129, "wave22wfa": 0.116}
+real10k {"wave21": 3.345, "wave22dp": 3.189, "wave22wfa": 3.406} {"wave21": 1.984, "wave22dp": 1.804, "wave22wfa": 1.934}
+real200mb {"wave21": 7.801, "wave22dp": 7.443, "wave22wfa": 7.776} {"wave21": 4.595, "wave22dp": 4.706, "wave22wfa": 5.271}
+rna_tx {"wave21": 18.134, "wave22dp": 19.056, "wave22wfa": 19.335} {"wave21": 0.907, "wave22dp": 0.986, "wave22wfa": 1.069}
+rna_genome {"wave21": 10.225, "wave22dp": 10.304, "wave22wfa": 10.067} {"wave21": 0.19, "wave22dp": 0.205, "wave22wfa": 0.218}

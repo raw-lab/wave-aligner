@@ -1,0 +1,436 @@
+[
+ {
+  "id": "rna/idx/salmon/tx",
+  "pre": "rm -rf rna/out/pb_tx_salmon2",
+  "cmd": "/home/claude/tools/cmpenv/bin/salmon index -t rna/data/tx.fa -i rna/out/pb_tx_salmon2 -k 31 -p 2",
+  "out": null,
+  "timeout": 1800
+ },
+ {
+  "id": "rna/idx/salmon1/tx",
+  "pre": "rm -rf rna/out/pb_tx_salmon1",
+  "cmd": "/home/claude/tools/salmon1/bin/salmon index -t rna/data/tx.fa -i rna/out/pb_tx_salmon1 -k 31 -p 2",
+  "out": null,
+  "timeout": 1800
+ },
+ {
+  "id": "rna/idx/kallisto/tx",
+  "cmd": "/home/claude/tools/cmpenv/bin/kallisto index -t 2 -i rna/out/pb_tx.kallisto.idx rna/data/tx.fa",
+  "out": null,
+  "timeout": 1800
+ },
+ {
+  "id": "rna/idx/wave21/tx",
+  "cmd": "/home/claude/fresh/v210/wave/target/release/wave index -q -r rna/data/tx.fa -o rna/out/pb_tx.wave21.wav2 -t 2",
+  "out": null,
+  "timeout": 1800
+ },
+ {
+  "id": "rna/idx/wave22wfa/tx",
+  "cmd": "/home/claude/wave/target/release/wave index -q -r rna/data/tx.fa -o rna/out/pb_tx.wave22wfa.wav2 -t 2",
+  "out": null,
+  "timeout": 1800
+ },
+ {
+  "id": "rna/idx/bonefish/tx",
+  "cmd": "/home/claude/tools/bonefish/bin/bonefish -x tx -t 2 -d rna/out/pb_tx.bf.idx rna/data/tx.fa",
+  "out": null,
+  "timeout": 1800
+ },
+ {
+  "id": "rna/idx/minimap2/tx",
+  "cmd": "/home/claude/tools/cmpenv/bin/minimap2 -x sr -t 2 -d rna/out/pb_tx.mm2.sr.mmi rna/data/tx.fa",
+  "out": null,
+  "timeout": 1800
+ },
+ {
+  "id": "rna/idx/mm2pure/tx",
+  "cmd": "/home/claude/tools/mm2pure/bin/minimap2-pure-rs -x sr -t 2 -d rna/out/pb_tx.mmp.sr.mmi rna/data/tx.fa",
+  "out": null,
+  "timeout": 1800
+ },
+ {
+  "id": "rna/quant/salmon",
+  "pre": "rm -rf rna/out/pb_q_salmon2",
+  "cmd": "/home/claude/tools/cmpenv/bin/salmon quant -i rna/out/pb_tx_salmon2 -l A -r rna/data/reads.fq -p 2 -o rna/out/pb_q_salmon2",
+  "out": null,
+  "timeout": 3600,
+  "eval": [
+   "/home/claude/bench/rna/eval_rna.py",
+   "quant",
+   "rna/out/pb_q_salmon2/quant.sf",
+   "salmon",
+   "rna/data"
+  ]
+ },
+ {
+  "id": "rna/quant/salmon1",
+  "pre": "rm -rf rna/out/pb_q_salmon1",
+  "cmd": "/home/claude/tools/salmon1/bin/salmon quant -i rna/out/pb_tx_salmon1 -l A -r rna/data/reads.fq -p 2 -o rna/out/pb_q_salmon1",
+  "out": null,
+  "timeout": 3600,
+  "eval": [
+   "/home/claude/bench/rna/eval_rna.py",
+   "quant",
+   "rna/out/pb_q_salmon1/quant.sf",
+   "salmon",
+   "rna/data"
+  ]
+ },
+ {
+  "id": "rna/quant/kallisto",
+  "pre": "rm -rf rna/out/pb_q_kallisto",
+  "cmd": "/home/claude/tools/cmpenv/bin/kallisto quant -i rna/out/pb_tx.kallisto.idx --single -l 250 -s 25 -t 2 -o rna/out/pb_q_kallisto rna/data/reads.fq",
+  "out": null,
+  "timeout": 3600,
+  "eval": [
+   "/home/claude/bench/rna/eval_rna.py",
+   "quant",
+   "rna/out/pb_q_kallisto/abundance.tsv",
+   "kallisto",
+   "rna/data"
+  ]
+ },
+ {
+  "id": "rna/txmap/wave21",
+  "cmd": "/home/claude/fresh/v210/wave/target/release/wave align -q -x rna/out/pb_tx.wave21.wav2 rna/data/reads.fq -p sr -N 100 -t 2",
+  "out": "rna/out/pb_tx_wave21.sam",
+  "timeout": 3600,
+  "evals": {
+   "txmap": [
+    "/home/claude/bench/rna/eval_rna.py",
+    "txmap",
+    "{out}",
+    "rna/data"
+   ],
+   "primary_counts": [
+    "/home/claude/bench/rna/eval_rna.py",
+    "quant",
+    "{out}",
+    "samcount",
+    "rna/data"
+   ]
+  }
+ },
+ {
+  "id": "rna/txquant/wave21+salmon",
+  "pre": "rm -rf rna/out/pb_qa_wave21",
+  "cmd": "/home/claude/tools/cmpenv/bin/salmon quant -t rna/data/tx.fa -l A -a rna/out/pb_tx_wave21.sam -p 2 -o rna/out/pb_qa_wave21",
+  "out": null,
+  "timeout": 3600,
+  "eval": [
+   "/home/claude/bench/rna/eval_rna.py",
+   "quant",
+   "rna/out/pb_qa_wave21/quant.sf",
+   "salmon",
+   "rna/data"
+  ],
+  "post": "rm -f rna/out/pb_tx_wave21.sam"
+ },
+ {
+  "id": "rna/txmap/wave22wfa",
+  "cmd": "/home/claude/wave/target/release/wave align -q -x rna/out/pb_tx.wave22wfa.wav2 rna/data/reads.fq -p sr -N 100 -t 2 --gap-fill wfa",
+  "out": "rna/out/pb_tx_wave22wfa.sam",
+  "timeout": 3600,
+  "evals": {
+   "txmap": [
+    "/home/claude/bench/rna/eval_rna.py",
+    "txmap",
+    "{out}",
+    "rna/data"
+   ],
+   "primary_counts": [
+    "/home/claude/bench/rna/eval_rna.py",
+    "quant",
+    "{out}",
+    "samcount",
+    "rna/data"
+   ]
+  }
+ },
+ {
+  "id": "rna/txquant/wave22wfa+salmon",
+  "pre": "rm -rf rna/out/pb_qa_wave22wfa",
+  "cmd": "/home/claude/tools/cmpenv/bin/salmon quant -t rna/data/tx.fa -l A -a rna/out/pb_tx_wave22wfa.sam -p 2 -o rna/out/pb_qa_wave22wfa",
+  "out": null,
+  "timeout": 3600,
+  "eval": [
+   "/home/claude/bench/rna/eval_rna.py",
+   "quant",
+   "rna/out/pb_qa_wave22wfa/quant.sf",
+   "salmon",
+   "rna/data"
+  ],
+  "post": "rm -f rna/out/pb_tx_wave22wfa.sam"
+ },
+ {
+  "id": "rna/txmap/bonefish",
+  "cmd": "/home/claude/tools/bonefish/bin/bonefish -x tx -t 2 -a rna/out/pb_tx.bf.idx rna/data/reads.fq",
+  "out": "rna/out/pb_tx_bonefish.sam",
+  "timeout": 3600,
+  "evals": {
+   "txmap": [
+    "/home/claude/bench/rna/eval_rna.py",
+    "txmap",
+    "{out}",
+    "rna/data"
+   ],
+   "primary_counts": [
+    "/home/claude/bench/rna/eval_rna.py",
+    "quant",
+    "{out}",
+    "samcount",
+    "rna/data"
+   ]
+  }
+ },
+ {
+  "id": "rna/txquant/bonefish+salmon",
+  "pre": "rm -rf rna/out/pb_qa_bonefish",
+  "cmd": "/home/claude/tools/cmpenv/bin/salmon quant -t rna/data/tx.fa -l A -a rna/out/pb_tx_bonefish.sam -p 2 -o rna/out/pb_qa_bonefish",
+  "out": null,
+  "timeout": 3600,
+  "eval": [
+   "/home/claude/bench/rna/eval_rna.py",
+   "quant",
+   "rna/out/pb_qa_bonefish/quant.sf",
+   "salmon",
+   "rna/data"
+  ],
+  "post": "rm -f rna/out/pb_tx_bonefish.sam"
+ },
+ {
+  "id": "rna/txmap/bonefish-chunked",
+  "cmd": "for i in 00 01 02 03 04 05 06 07 08 09; do /home/claude/tools/bonefish/bin/bonefish -x tx -t 2 -a rna/out/pb_tx.bf.idx rna/data/chunks/reads_$i.fq | if [ $i = 00 ]; then cat; else grep -v '^@'; fi; done",
+  "out": "rna/out/pb_tx_bonefish-chunked.sam",
+  "timeout": 3600,
+  "evals": {
+   "txmap": [
+    "/home/claude/bench/rna/eval_rna.py",
+    "txmap",
+    "{out}",
+    "rna/data"
+   ],
+   "primary_counts": [
+    "/home/claude/bench/rna/eval_rna.py",
+    "quant",
+    "{out}",
+    "samcount",
+    "rna/data"
+   ]
+  }
+ },
+ {
+  "id": "rna/txquant/bonefish-chunked+salmon",
+  "pre": "rm -rf rna/out/pb_qa_bonefish-chunked",
+  "cmd": "/home/claude/tools/cmpenv/bin/salmon quant -t rna/data/tx.fa -l A -a rna/out/pb_tx_bonefish-chunked.sam -p 2 -o rna/out/pb_qa_bonefish-chunked",
+  "out": null,
+  "timeout": 3600,
+  "eval": [
+   "/home/claude/bench/rna/eval_rna.py",
+   "quant",
+   "rna/out/pb_qa_bonefish-chunked/quant.sf",
+   "salmon",
+   "rna/data"
+  ],
+  "post": "rm -f rna/out/pb_tx_bonefish-chunked.sam"
+ },
+ {
+  "id": "rna/txmap/minimap2",
+  "cmd": "/home/claude/tools/cmpenv/bin/minimap2 -ax sr --secondary=yes -N 100 -t 2 rna/out/pb_tx.mm2.sr.mmi rna/data/reads.fq",
+  "out": "rna/out/pb_tx_minimap2.sam",
+  "timeout": 3600,
+  "evals": {
+   "txmap": [
+    "/home/claude/bench/rna/eval_rna.py",
+    "txmap",
+    "{out}",
+    "rna/data"
+   ],
+   "primary_counts": [
+    "/home/claude/bench/rna/eval_rna.py",
+    "quant",
+    "{out}",
+    "samcount",
+    "rna/data"
+   ]
+  }
+ },
+ {
+  "id": "rna/txquant/minimap2+salmon",
+  "pre": "rm -rf rna/out/pb_qa_minimap2",
+  "cmd": "/home/claude/tools/cmpenv/bin/salmon quant -t rna/data/tx.fa -l A -a rna/out/pb_tx_minimap2.sam -p 2 -o rna/out/pb_qa_minimap2",
+  "out": null,
+  "timeout": 3600,
+  "eval": [
+   "/home/claude/bench/rna/eval_rna.py",
+   "quant",
+   "rna/out/pb_qa_minimap2/quant.sf",
+   "salmon",
+   "rna/data"
+  ],
+  "post": "rm -f rna/out/pb_tx_minimap2.sam"
+ },
+ {
+  "id": "rna/txmap/mm2pure",
+  "cmd": "/home/claude/tools/mm2pure/bin/minimap2-pure-rs -ax sr --secondary=yes -N 100 -t 2 rna/out/pb_tx.mmp.sr.mmi rna/data/reads.fq",
+  "out": "rna/out/pb_tx_mm2pure.sam",
+  "timeout": 3600,
+  "evals": {
+   "txmap": [
+    "/home/claude/bench/rna/eval_rna.py",
+    "txmap",
+    "{out}",
+    "rna/data"
+   ],
+   "primary_counts": [
+    "/home/claude/bench/rna/eval_rna.py",
+    "quant",
+    "{out}",
+    "samcount",
+    "rna/data"
+   ]
+  }
+ },
+ {
+  "id": "rna/txquant/mm2pure+salmon",
+  "pre": "rm -rf rna/out/pb_qa_mm2pure",
+  "cmd": "/home/claude/tools/cmpenv/bin/salmon quant -t rna/data/tx.fa -l A -a rna/out/pb_tx_mm2pure.sam -p 2 -o rna/out/pb_qa_mm2pure",
+  "out": null,
+  "timeout": 3600,
+  "eval": [
+   "/home/claude/bench/rna/eval_rna.py",
+   "quant",
+   "rna/out/pb_qa_mm2pure/quant.sf",
+   "salmon",
+   "rna/data"
+  ],
+  "post": "rm -f rna/out/pb_tx_mm2pure.sam"
+ },
+ {
+  "id": "rna/idx/hisat2/genome",
+  "cmd": "/home/claude/tools/cmpenv/bin/hisat2-build -p 2 rna/ref/chr21.fa rna/out/pb_g.ht2",
+  "out": null,
+  "timeout": 3600
+ },
+ {
+  "id": "rna/idx/wave21/genome",
+  "cmd": "/home/claude/fresh/v210/wave/target/release/wave index -q -r rna/ref/chr21.fa -o rna/out/pb_g.wave21.wav2 -t 2",
+  "out": null,
+  "timeout": 1800
+ },
+ {
+  "id": "rna/idx/wave22wfa/genome",
+  "cmd": "/home/claude/wave/target/release/wave index -q -r rna/ref/chr21.fa -o rna/out/pb_g.wave22wfa.wav2 -t 2",
+  "out": null,
+  "timeout": 1800
+ },
+ {
+  "id": "rna/idx/bonefish/genome",
+  "cmd": "/home/claude/tools/bonefish/bin/bonefish -x cdna -t 2 -d rna/out/pb_g.bf.cdna.idx rna/ref/chr21.fa",
+  "out": null,
+  "timeout": 1800
+ },
+ {
+  "id": "rna/idx/minimap2/genome",
+  "cmd": "/home/claude/tools/cmpenv/bin/minimap2 -x splice:sr -t 2 -d rna/out/pb_g.mm2.splicesr.mmi rna/ref/chr21.fa",
+  "out": null,
+  "timeout": 1800
+ },
+ {
+  "id": "rna/idx/mm2pure/genome",
+  "cmd": "/home/claude/tools/mm2pure/bin/minimap2-pure-rs -x splice:sr -t 2 -d rna/out/pb_g.mmp.splicesr.mmi rna/ref/chr21.fa",
+  "out": null,
+  "timeout": 1800
+ },
+ {
+  "id": "rna/genome/hisat2",
+  "cmd": "/home/claude/tools/cmpenv/bin/hisat2 -p 2 -x rna/out/pb_g.ht2 -U rna/data/reads.fq",
+  "out": "rna/out/pb_g_hisat2.sam",
+  "timeout": 3600,
+  "evals": {
+   "genome": [
+    "/home/claude/bench/rna/eval_rna.py",
+    "genome",
+    "{out}",
+    "rna/data"
+   ]
+  },
+  "post": "rm -f rna/out/pb_g_hisat2.sam"
+ },
+ {
+  "id": "rna/genome/minimap2",
+  "cmd": "/home/claude/tools/cmpenv/bin/minimap2 -ax splice:sr -t 2 rna/out/pb_g.mm2.splicesr.mmi rna/data/reads.fq",
+  "out": "rna/out/pb_g_minimap2.sam",
+  "timeout": 3600,
+  "evals": {
+   "genome": [
+    "/home/claude/bench/rna/eval_rna.py",
+    "genome",
+    "{out}",
+    "rna/data"
+   ]
+  },
+  "post": "rm -f rna/out/pb_g_minimap2.sam"
+ },
+ {
+  "id": "rna/genome/mm2pure",
+  "cmd": "/home/claude/tools/mm2pure/bin/minimap2-pure-rs -ax splice:sr -t 2 rna/out/pb_g.mmp.splicesr.mmi rna/data/reads.fq",
+  "out": "rna/out/pb_g_mm2pure.sam",
+  "timeout": 3600,
+  "evals": {
+   "genome": [
+    "/home/claude/bench/rna/eval_rna.py",
+    "genome",
+    "{out}",
+    "rna/data"
+   ]
+  },
+  "post": "rm -f rna/out/pb_g_mm2pure.sam"
+ },
+ {
+  "id": "rna/genome/bonefish",
+  "cmd": "/home/claude/tools/bonefish/bin/bonefish -x cdna -t 2 -a rna/out/pb_g.bf.cdna.idx rna/data/reads.fq",
+  "out": "rna/out/pb_g_bonefish.sam",
+  "timeout": 3600,
+  "evals": {
+   "genome": [
+    "/home/claude/bench/rna/eval_rna.py",
+    "genome",
+    "{out}",
+    "rna/data"
+   ]
+  },
+  "post": "rm -f rna/out/pb_g_bonefish.sam"
+ },
+ {
+  "id": "rna/genome/wave21",
+  "cmd": "/home/claude/fresh/v210/wave/target/release/wave align -q -x rna/out/pb_g.wave21.wav2 rna/data/reads.fq -p sr -t 2",
+  "out": "rna/out/pb_g_wave21.sam",
+  "timeout": 3600,
+  "evals": {
+   "genome": [
+    "/home/claude/bench/rna/eval_rna.py",
+    "genome",
+    "{out}",
+    "rna/data"
+   ]
+  },
+  "post": "rm -f rna/out/pb_g_wave21.sam"
+ },
+ {
+  "id": "rna/genome/wave22wfa",
+  "cmd": "/home/claude/wave/target/release/wave align -q -x rna/out/pb_g.wave22wfa.wav2 rna/data/reads.fq -p sr -t 2 --gap-fill wfa",
+  "out": "rna/out/pb_g_wave22wfa.sam",
+  "timeout": 3600,
+  "evals": {
+   "genome": [
+    "/home/claude/bench/rna/eval_rna.py",
+    "genome",
+    "{out}",
+    "rna/data"
+   ]
+  },
+  "post": "rm -f rna/out/pb_g_wave22wfa.sam"
+ }
+]

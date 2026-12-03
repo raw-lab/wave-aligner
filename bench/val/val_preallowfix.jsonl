@@ -1,0 +1,8 @@
+{"set": "ill", "dp_identical": true, "checked_identical": true, "records": 100000, "wfa_core_diff": 0, "wfa_cigar_diff": 11, "wfa_nm_diff": 0, "wfa_other_tag_diff": 0, "wfa_record_count_equal": true}
+{"set": "ont_raw", "dp_identical": true, "checked_identical": true, "records": 6132, "wfa_core_diff": 0, "wfa_cigar_diff": 1958, "wfa_nm_diff": 87, "wfa_other_tag_diff": 80, "wfa_record_count_equal": true}
+{"set": "ont_pol", "dp_identical": true, "checked_identical": true, "records": 6000, "wfa_core_diff": 0, "wfa_cigar_diff": 149, "wfa_nm_diff": 1, "wfa_other_tag_diff": 0, "wfa_record_count_equal": true}
+{"set": "hifi", "dp_identical": true, "checked_identical": true, "records": 2000, "wfa_core_diff": 0, "wfa_cigar_diff": 301, "wfa_nm_diff": 1, "wfa_other_tag_diff": 0, "wfa_record_count_equal": true}
+{"set": "real10k", "dp_identical": true, "checked_identical": true, "records": 14115, "wfa_core_diff": 2, "wfa_cigar_diff": 816, "wfa_nm_diff": 41, "wfa_other_tag_diff": 866, "wfa_record_count_equal": true}
+{"set": "real200mb", "dp_identical": true, "checked_identical": true, "records": 56599, "wfa_core_diff": 5, "wfa_cigar_diff": 2358, "wfa_nm_diff": 97, "wfa_other_tag_diff": 1297, "wfa_record_count_equal": true}
+{"set": "rna_tx", "dp_identical": true, "checked_identical": true, "records": 8927141, "wfa_core_diff": 0, "wfa_cigar_diff": 295, "wfa_nm_diff": 16, "wfa_other_tag_diff": 0, "wfa_record_count_equal": true}
+{"set": "rna_genome", "dp_identical": true, "checked_identical": true, "records": 1153712, "wfa_core_diff": 0, "wfa_cigar_diff": 2, "wfa_nm_diff": 0, "wfa_other_tag_diff": 0, "wfa_record_count_equal": true}

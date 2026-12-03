@@ -26,17 +26,21 @@ use hydra_mpp::prelude::*;
 use hydra_mpp::Mode;
 
 use crate::{fmt_opts, init_mapper, load_index, map_batch, spawn_reader, AlignArgs, Batch, Sink, INDEX, MAPPER};
+use wave_core::dp::GapFill;
 use wave_core::mapper::MapOpts;
 use wave_io::rec::{self, FmtOpts};
 
-/// Task argument: (preset, best_n, occ_frac, min_chain_score, zdrop, eqx, bam,
-/// rg_id ("" = none), names, seqs, quals).
+/// Task argument: (preset, best_n, occ_frac, min_chain_score, zdrop, max_iter,
+/// WFA (gap, read) budgets (None = DP gap fill), eqx, bam, rg_id ("" = none),
+/// names, seqs, quals).
 type TaskIn = (
     String,
     u32,
     Option<f64>,
     Option<i32>,
     Option<i32>,
+    Option<u64>,
+    Option<(u32, u32)>,
     bool,
     bool,
     String,
@@ -59,7 +63,7 @@ pub(crate) fn split_args(raw: Vec<String>) -> (Option<Config>, Vec<String>) {
 }
 
 fn task_map(arg: TaskIn) -> TaskOut {
-    let (preset, best_n, occ, mcs, zd, eqx, bam, rg, names, seqs, quals) = arg;
+    let (preset, best_n, occ, mcs, zd, mi, wfa, eqx, bam, rg, names, seqs, quals) = arg;
     let m = MAPPER.get_or_init(|| {
         let mut o = MapOpts::preset(&preset).expect("preset validated by host");
         o.best_n = best_n as usize;
@@ -71,6 +75,12 @@ fn task_map(arg: TaskIn) -> TaskOut {
         }
         if let Some(z) = zd {
             o.zdrop = z;
+        }
+        if let Some(x) = mi {
+            o.max_iter = x as usize;
+        }
+        if let Some((budget_pct, read_pct)) = wfa {
+            o.gap_fill = GapFill::Wfa { budget_pct, read_pct };
         }
         wave_core::mapper::Mapper::new(INDEX.get().expect("node loaded its index before serving"), o)
     });
@@ -132,6 +142,11 @@ pub(crate) fn cmd_align_hydra(a: AlignArgs, hcfg: Option<Config>) -> Result<()> 
             a.map.occ_frac,
             a.map.min_chain_score,
             a.map.zdrop,
+            a.map.max_iter.map(|x| x as u64),
+            match a.map.gap_fill() {
+                GapFill::Wfa { budget_pct, read_pct } => Some((budget_pct, read_pct)),
+                GapFill::Dp => None,
+            },
             fmt.eqx,
             a.bam,
             fmt.rg.clone().unwrap_or_default(),

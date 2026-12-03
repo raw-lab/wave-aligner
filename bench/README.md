@@ -1,4 +1,4 @@
-# Wave 2.1 benchmark harness
+# Wave benchmark harness (2.1 release run, 2.2 application-note run)
 
 Everything behind the numbers in the top-level README and the benchmark report:
 the scripts, the raw results of the release run (`results_*.jsonl`, `results_*.json`,
@@ -85,3 +85,48 @@ python3 cmp_tables.py > cmp_tables.md    # tables + cmp/*.csv
   the single first-pass time for longer jobs (which wrote their SAM to disk).
 * Two-step tools (bwa, bowtie2, HISAT2, salmon, kallisto) build their index as a separate
   command: their end-to-end cost is index build + mapping (times added, peak = the larger).
+
+## Application-note benchmark (2.2: Wave 2.1, Wave 2.2 + WFA, bonefish, minimap2-pure-rs, minimap2, HISAT2, salmon, kallisto)
+
+The numbers in the Bioinformatics Advances application note and in the README's
+*Wave 2.2* section. Same machine, data and protocol as the wide comparison, with the
+2.1.0 binary as the DP baseline and 2.2.0 run with `--gap-fill wfa`.
+
+```bash
+export WAVE21=/path/to/wave-2.1.0 WAVE22=/path/to/wave-2.2.0
+export BONEFISH=/path/to/bonefish MM2PURE=/path/to/minimap2-pure-rs
+export CMP_BIN=/path/to/env/bin          # minimap2 hisat2 hisat2-build salmon kallisto
+export SALMON1=/path/to/salmon-1.10.3/bin/salmon
+python3 pb_jobs.py dna jobs_pb_dna.json && python3 pb_jobs.py rna jobs_pb_rna.json
+mkdir -p rna/data/chunks && split -l 400000 -d -a 2 --additional-suffix=.fq rna/data/reads.fq rna/data/chunks/reads_
+./run_pb.sh first                        # first pass with scoring (≈ 40 min on 2 vCPUs)
+./run_pb2.sh                             # timing repeats, DP-vs-WFA timing, WFA kernel benchmark (≈ 65 min)
+python3 pb_disk.py                       # index sizes, while the files exist
+python3 pb_tables.py > pb_tables.md      # tables + pb/*.csv
+python3 pb_wfa_tables.py > pb_wfa_tables.md
+val/run_val.sh                           # 2.2 dp == 2.1 byte for byte; 2.2 wfa keeps every placement
+```
+
+* `jobs_pb_rna.json` as shipped also holds `rna/txmap/bonefish-chunked`: bonefish's
+  `tx` preset keeps every read's alignments in memory (≈ 0.9 GB per 100,000 reads) and
+  was killed at 6.1 GB on the 1,000,000-read set, so it was also run on ten
+  100,000-read chunks in sequence (wall times added, peak = the largest chunk). `pb_jobs.py`
+  writes the job list without it.
+* `pb_wfa_time.py` times Wave 2.1, 2.2 `--gap-fill dp` and 2.2 `--gap-fill wfa` from the
+  prebuilt index, five rounds in rotating order with a blocking `wait4` (the job runner
+  polls every 50 ms, too coarse for sub-second runs), then profiles one single-thread
+  run of each (`WAVE_PROF=1`) for the gap-filling time and the WFA counters →
+  `results_pb_wfa.json`.
+* `pb_kernel.log` is `cargo test --release -p wave-core wfa_vs_dp_speed -- --ignored
+  --nocapture`: both gap kernels on 2,000 random gaps per length and divergence.
+* `val/run_val.sh` maps all eight read sets with 2.1.0, 2.2.0 `dp`, 2.2.0 `wfa` and the
+  overflow-checked 2.2.0 `wfa` build, and `val/cmp_sam.py` compares them →
+  `val/val.jsonl`.
+
+* `run_pb3.sh` is the rerun after one fix to WFA mode: the per-read allowance counted the
+  DP cells of *declined* WFA attempts as replaced, so noisy reads kept attempting WFA. Only
+  cells WFA actually replaced now earn allowance (and the free allowance fell from 4,096
+  to 1,024 work units). The Wave 2.2 + WFA rows of `results_pb_*.jsonl` and
+  `results_pb_wfa.json` are from that rerun (`results_pb_*_wfa2*.jsonl`); the replaced
+  records are in `results_pb_*_wfa_preallowfix.jsonl`, `results_pb_wfa_preallowfix.json`
+  and `val/val_preallowfix.jsonl`. `--gap-fill dp` output is the same in both binaries.

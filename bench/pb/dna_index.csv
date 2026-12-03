@@ -1,0 +1,11 @@
+mapper,index,wall_s,peak_mb,disk_mb
+Wave 2.1,all presets,0.71,135.3,59.3
+Wave 2.2 + WFA,all presets,0.66,135.3,59.3
+HISAT2 2.2.3,graph FM index,15.27,192.0,59.6
+minimap2 2.31 (C),sr,1.46,322.1,115.0
+minimap2 2.31 (C),map-ont,1.66,344.0,123.0
+minimap2 2.31 (C),lr:hq / map-hifi,1.16,220.7,77.7
+bonefish 0.5.0,all presets,1.0,305.3,100.7
+minimap2-pure-rs 0.5.3,sr,1.26,271.5,115.0
+minimap2-pure-rs 0.5.3,map-ont,1.36,293.6,123.0
+minimap2-pure-rs 0.5.3,map-hifi,1.11,170.5,77.7

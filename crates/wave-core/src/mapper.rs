@@ -16,7 +16,7 @@
 //! and secondary loci are never aligned unless asked for.
 
 use crate::cigar::{push_op, CigarOp};
-use crate::dp::{cigar_score, Aligner, Scoring};
+use crate::dp::{cigar_score, Aligner, GapFill, Scoring};
 use crate::mmidx::{sketch_into, Mini, MmIndex, SketchBuf, NT4};
 use std::sync::atomic::{AtomicU64, Ordering::Relaxed};
 
@@ -33,6 +33,9 @@ pub static PROF: [AtomicU64; 8] = [
 ];
 pub static NANCH: AtomicU64 = AtomicU64::new(0);
 pub static NITER: AtomicU64 = AtomicU64::new(0);
+/// WFA gap-fill counters (gaps aligned, gaps declined to the DP, work units),
+/// collected only when `WAVE_PROF` is set.
+pub static WFAC: [AtomicU64; 3] = [AtomicU64::new(0), AtomicU64::new(0), AtomicU64::new(0)];
 pub static GAPH: [AtomicU64; 5] = [AtomicU64::new(0), AtomicU64::new(0), AtomicU64::new(0), AtomicU64::new(0), AtomicU64::new(0)];
 pub static GAPN: [AtomicU64; 5] = [AtomicU64::new(0), AtomicU64::new(0), AtomicU64::new(0), AtomicU64::new(0), AtomicU64::new(0)];
 pub const PROF_NAMES: [&str; 8] = ["sketch", "anchor sort", "chain", "align ends", "align gaps", "lookup+emit", "#ext-cells", "#gap-cells"];
@@ -109,6 +112,8 @@ pub struct MapOpts {
     pub min_dp_score: i32,
     /// Short-read mode (MAPQ from alignment scores; ends extended end-to-end).
     pub sr: bool,
+    /// Kernel for between-anchor gaps (banded DP, or WFA with DP fallback).
+    pub gap_fill: GapFill,
 }
 
 impl MapOpts {
@@ -149,6 +154,7 @@ impl MapOpts {
             end_bonus: 0,
             min_dp_score: 40,
             sr: false,
+            gap_fill: GapFill::Dp,
         };
         Some(match name {
             "ont" | "map-ont" | "lr" | "long" => lr,
@@ -189,6 +195,7 @@ impl MapOpts {
                 end_bonus: 10,
                 min_dp_score: 40,
                 sr: true,
+                gap_fill: GapFill::Dp,
             },
             _ => return None,
         })
@@ -304,6 +311,8 @@ impl<'a> Mapper<'a> {
 
     /// Map one read (ASCII bases).
     pub fn map(&self, seq: &[u8], s: &mut Scratch) -> ReadMap {
+        s.al.fill = self.opts.gap_fill;
+        s.al.new_read();
         let qlen = seq.len();
         let k = self.idx.k;
         let mut out = ReadMap { qlen, alns: Vec::new() };
@@ -985,6 +994,7 @@ impl<'a> Mapper<'a> {
             let tg = &tbuf[tref(ar_end as u64)..tref(b.1 as u64)];
             gap_ops.clear();
             let c_before = s.al.cells;
+            let wf_before = (s.al.wf.done, s.al.wf.declined, s.al.wf.work);
             let filled = if gq.min(gr) >= SUB_MIN {
                 fill_subanchored(qg, tg, o, &mut s.al, &mut s.sub, &mut gap_ops)
             } else {
@@ -997,6 +1007,9 @@ impl<'a> Mapper<'a> {
                 let cls = match gq.max(gr) { 0..=31 => 0, 32..=127 => 1, 128..=511 => 2, 512..=2047 => 3, _ => 4 };
                 GAPH[cls].fetch_add(cells, Relaxed);
                 GAPN[cls].fetch_add(1, Relaxed);
+                WFAC[0].fetch_add(s.al.wf.done - wf_before.0, Relaxed);
+                WFAC[1].fetch_add(s.al.wf.declined - wf_before.1, Relaxed);
+                WFAC[2].fetch_add(s.al.wf.work - wf_before.2, Relaxed);
             }
             let gsc = if filled { cigar_score(&gap_ops, &o.sc) } else { i32::MIN / 2 };
             let ideal = o.sc.a * gq.min(gr) as i32;
@@ -1341,6 +1354,52 @@ mod tests {
             assert!(p.qe - p.qs > 4800);
             check(&idx, p, &read);
         }
+    }
+
+    /// WFA gap filling returns the DP's optimum: same placements, scores and
+    /// MAPQs for every alignment of every read (only tie-breaking in the CIGAR
+    /// may differ), for each preset and over a range of error rates.
+    #[test]
+    fn wfa_gap_fill_matches_dp() {
+        let g = synth(200_000, 11);
+        let idx = MmIndex::build(vec![("c".into(), g.clone())], BuildOpts::default());
+        let mut z = 5u64;
+        let mut rnd = |n: u64| {
+            z = z.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
+            (z >> 33) % n
+        };
+        let mut wfa_gaps = 0;
+        for (preset, len, err) in [("ont", 4000usize, 12u64), ("ont-hq", 4000, 3), ("hifi", 8000, 1), ("sr", 150, 2)] {
+            let base = MapOpts::preset(preset).unwrap();
+            let md = Mapper::new(&idx, base);
+            let mw = Mapper::new(&idx, MapOpts { gap_fill: GapFill::Wfa { budget_pct: 200, read_pct: 100 }, ..base });
+            let (mut sd, mut sw) = (Scratch::default(), Scratch::default());
+            for _ in 0..30 {
+                let st = rnd((g.len() - len - 100) as u64) as usize;
+                let mut r = g[st..st + len].to_vec();
+                let mut i = 0;
+                while i < r.len() {
+                    match rnd(100 * 3 / err.max(1) + 3) {
+                        0 => r[i] = b"ACGT"[(rnd(4)) as usize],
+                        1 => {
+                            r.remove(i);
+                        }
+                        2 => r.insert(i, b"ACGT"[rnd(4) as usize]),
+                        _ => {}
+                    }
+                    i += 1;
+                }
+                let (a, b) = (md.map(&r, &mut sd), mw.map(&r, &mut sw));
+                assert_eq!(a.alns.len(), b.alns.len());
+                for (x, y) in a.alns.iter().zip(&b.alns) {
+                    assert_eq!((x.contig, x.pos, x.rev, x.qs, x.qe, x.rlen), (y.contig, y.pos, y.rev, y.qs, y.qe, y.rlen));
+                    assert_eq!((x.score, x.mapq, x.kind), (y.score, y.mapq, y.kind));
+                    check(&idx, y, &r);
+                }
+            }
+            wfa_gaps += sw.al.wf.done;
+        }
+        assert!(wfa_gaps > 100, "WFA aligned only {wfa_gaps} gaps");
     }
 
     #[test]

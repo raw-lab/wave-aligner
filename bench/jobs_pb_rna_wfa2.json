@@ -1,0 +1,53 @@
+[
+ {
+  "id": "rna/txmap/wave22wfa",
+  "cmd": "/home/claude/wave/target/release/wave align -q -x rna/out/pb_tx.wave22wfa.wav2 rna/data/reads.fq -p sr -N 100 -t 2 --gap-fill wfa",
+  "out": "rna/out/pb_tx_wave22wfa.sam",
+  "timeout": 3600,
+  "evals": {
+   "txmap": [
+    "/home/claude/bench/rna/eval_rna.py",
+    "txmap",
+    "{out}",
+    "rna/data"
+   ],
+   "primary_counts": [
+    "/home/claude/bench/rna/eval_rna.py",
+    "quant",
+    "{out}",
+    "samcount",
+    "rna/data"
+   ]
+  }
+ },
+ {
+  "id": "rna/txquant/wave22wfa+salmon",
+  "pre": "rm -rf rna/out/pb_qa_wave22wfa",
+  "cmd": "/home/claude/tools/cmpenv/bin/salmon quant -t rna/data/tx.fa -l A -a rna/out/pb_tx_wave22wfa.sam -p 2 -o rna/out/pb_qa_wave22wfa",
+  "out": null,
+  "timeout": 3600,
+  "eval": [
+   "/home/claude/bench/rna/eval_rna.py",
+   "quant",
+   "rna/out/pb_qa_wave22wfa/quant.sf",
+   "salmon",
+   "rna/data"
+  ],
+  "post": "rm -f rna/out/pb_tx_wave22wfa.sam"
+ },
+ {
+  "id": "rna/genome/wave22wfa",
+  "cmd": "/home/claude/wave/target/release/wave align -q -x rna/out/pb_g.wave22wfa.wav2 rna/data/reads.fq -p sr -t 2 --gap-fill wfa",
+  "out": "rna/out/pb_g_wave22wfa.sam",
+  "timeout": 3600,
+  "evals": {
+   "genome": [
+    "/home/claude/bench/rna/eval_rna.py",
+    "genome",
+    "{out}",
+    "rna/data"
+   ]
+  },
+  "post": "rm -f rna/out/pb_g_wave22wfa.sam"
+ }
+]

@@ -1,0 +1,25 @@
+   Compiling wave-core v2.2.0 (/home/claude/wave/crates/wave-core)
+    Finished `release` profile [optimized] target(s) in 17.56s
+     Running unittests src/lib.rs (target/release/deps/wave_core-3c6cfbaca6ebb77a)
+
+running 1 test
+len  40 edits  1%: DP       79 ns/gap (158028.30 ns/cell)  WFA       86 ns/gap (171296.40 ns/unit)  speedup 0.92x
+len  40 edits  3%: DP     4302 ns/gap (6.89 ns/cell)  WFA      423 ns/gap (14.14 ns/unit)  speedup 10.18x
+len  40 edits  5%: DP     4481 ns/gap (7.08 ns/cell)  WFA      425 ns/gap (13.93 ns/unit)  speedup 10.55x
+len  40 edits 10%: DP     5663 ns/gap (7.36 ns/cell)  WFA     1421 ns/gap (5.85 ns/unit)  speedup 3.98x
+len  40 edits 15%: DP     5896 ns/gap (7.51 ns/cell)  WFA     2947 ns/gap (4.38 ns/unit)  speedup 2.00x
+len 100 edits  1%: DP      168 ns/gap (336566.30 ns/cell)  WFA      153 ns/gap (306751.80 ns/unit)  speedup 1.10x
+len 100 edits  3%: DP    16409 ns/gap (5.96 ns/cell)  WFA      976 ns/gap (8.05 ns/unit)  speedup 16.80x
+len 100 edits  5%: DP    17495 ns/gap (6.19 ns/cell)  WFA     2401 ns/gap (4.56 ns/unit)  speedup 7.29x
+len 100 edits 10%: DP    21137 ns/gap (7.35 ns/cell)  WFA     7916 ns/gap (3.08 ns/unit)  speedup 2.67x
+len 100 edits 15%: DP    20727 ns/gap (7.12 ns/cell)  WFA    11853 ns/gap (2.46 ns/unit)  speedup 1.75x
+len 300 edits  1%: DP    81399 ns/gap (5.26 ns/cell)  WFA     1207 ns/gap (7.68 ns/unit)  speedup 67.42x
+len 300 edits  3%: DP    84984 ns/gap (5.40 ns/cell)  WFA     7109 ns/gap (2.88 ns/unit)  speedup 11.96x
+len 300 edits  5%: DP    88696 ns/gap (5.58 ns/cell)  WFA    23676 ns/gap (3.20 ns/unit)  speedup 3.75x
+len 300 edits 10%: DP   101922 ns/gap (6.30 ns/cell)  WFA    37548 ns/gap (1.75 ns/unit)  speedup 2.71x
+len 300 edits 15%: DP    91482 ns/gap (5.58 ns/cell)  WFA    63199 ns/gap (1.83 ns/unit)  speedup 1.45x
+test wfa_gap::bench::wfa_vs_dp_speed ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 64 filtered out; finished in 14.14s
+
+STAGE2 DONE

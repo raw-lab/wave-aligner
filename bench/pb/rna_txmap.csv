@@ -1,0 +1,6 @@
+aligner,reads,mapped_pct,transcript_correct_pct,gene_correct_pct,alignments_per_mapped_read,wrong_gene_reads,wrong_gene_true_gene_scores_as_high,wall_s,peak_mb
+Wave 2.1,1000000,99.91,53.36,96.4,8.93,35107,35062,17.51,23.8
+Wave 2.2 + WFA,1000000,99.91,53.36,96.4,8.93,35107,35062,17.76,24.4
+"bonefish 0.5.0 (10 × 100,000-read chunks)",1000000,100.0,46.28,96.99,8.27,30108,30097,49.19,921.7
+minimap2 2.31 (C),1000000,100.0,46.36,96.98,9.1,30179,30166,37.12,879.7
+minimap2-pure-rs 0.5.3,1000000,100.0,46.36,96.98,9.1,30179,30166,48.23,2752.4

@@ -5,15 +5,15 @@
  ██║ █╗ ██║███████║██║   ██║█████╗
  ██║███╗██║██╔══██║╚██╗ ██╔╝██╔══╝
  ╚███╔███╔╝██║  ██║ ╚████╔╝ ███████╗
-  ╚══╝╚══╝ ╚═╝  ╚═╝  ╚═══╝  ╚══════╝   🌊  v2.1
+  ╚══╝╚══╝ ╚═╝  ╚═╝  ╚═══╝  ╚══════╝   🌊  v2.2
 </pre>
 
 # Wave — a minimizer-chained read mapper in pure Rust
 
-![version](https://img.shields.io/badge/version-2.1.0-informational)
+![version](https://img.shields.io/badge/version-2.2.0-informational)
 ![license](https://img.shields.io/badge/license-CC--BY--NC--4.0-blue)
 ![rust](https://img.shields.io/badge/rust-1.75%2B-orange)
-![tests](https://img.shields.io/badge/tests-77%20passing-brightgreen)
+![tests](https://img.shields.io/badge/tests-81%20passing-brightgreen)
 ![pure rust](https://img.shields.io/badge/100%25-Rust-000000)
 ![unsafe](https://img.shields.io/badge/unsafe-forbidden-success)
 ![HydraMPP](https://img.shields.io/badge/multi--node-HydraMPP-purple)
@@ -33,7 +33,7 @@ flowchart LR
     S --> L["batched index lookup<br/>repeat mask · anchor budget"]
     L --> C["colinear DP chaining<br/>leaf backtrack"]
     C --> P{"primary set<br/>vs secondaries<br/>(query overlap)"}
-    P --> A["anchor-guided alignment<br/>fast paths · banded Gotoh<br/>11-mer re-anchoring · z-drop"]
+    P --> A["anchor-guided alignment<br/>fast paths · banded Gotoh or WFA<br/>11-mer re-anchoring · z-drop"]
     P -.close paralogs.-> X["competitor alignment"]
     X --> Q
     A --> Q["MAPQ<br/>chain + DP evidence"]
@@ -55,7 +55,7 @@ flowchart LR
 cargo build --release            # HydraMPP support is on by default
 # binary: target/release/wave
 cargo build --release --no-default-features   # without HydraMPP
-cargo test --release             # 77 tests; they also pass in a debug build (overflow checks on)
+cargo test --release             # 81 tests; they also pass in a debug build (overflow checks on)
 ```
 
 Pure Rust: no htslib, no system zlib (miniz_oxide), no C aligner libraries, and **no
@@ -85,6 +85,9 @@ wave align -r ref.fa reads.fq -p ont                               # index built
 # read group on every record, =/X CIGARs, 3 secondaries
 wave align -x ref.wav2 reads.fq -R '@RG\tID:run1\tSM:s1' --eqx -N 3
 
+# between-anchor gaps by wavefront alignment instead of the banded DP (same optimum)
+wave align -x ref.wav2 hifi.fq.gz -p hifi --gap-fill wfa > hifi.sam
+
 # counts per contig or per GFF3/BED feature (primary alignments)
 wave count -x ref.wav2 reads.fq --gff genes.gff3 > counts.tsv
 ```
@@ -98,7 +101,10 @@ wave count -x ref.wav2 reads.fq --gff genes.gff3 > counts.tsv
 
 Overrides: `-f` repeat fraction, `-m` min chain score, `-z` z-drop, `--max-iter`,
 `-N` secondaries, `--inflight-mb` (megabases of reads in flight per thread, default 1),
-`--batch-mb` (HydraMPP batch size). `WAVE_PROF=1` prints a per-stage profile.
+`--batch-mb` (HydraMPP batch size), `--gap-fill dp|wfa` (between-anchor gap kernel,
+default `dp`) with `--wfa-budget` / `--wfa-read` (WFA work per gap / per read, percent
+of the DP cells replaced; defaults 200 / 100). `WAVE_PROF=1` prints a per-stage profile
+and the WFA counters (gaps aligned, gaps handed to the DP, work units).
 
 **Memory while mapping.** A reader thread cuts the input into chunks of ≤ 64 kb; each
 chunk is mapped on the thread pool as soon as it arrives and a writer thread puts the
@@ -170,6 +176,10 @@ byte-identical however many passes were used. Lookups are staged across 16
 minimizers at a time so independent cache misses overlap.
 
 ## 📈 Benchmarks
+
+These numbers were measured with 2.1.0. Wave 2.2.0 with the default `--gap-fill dp`
+writes byte-identical output (all eight benchmark read sets, `bench/val/`); for WFA gap
+filling see *Wave 2.2: WFA against the banded DP* below.
 
 Measured on one 2-vCPU / 8 GB cloud VM, 2 threads per tool, one job at a time, glibc
 malloc defaults, jobs capped at 5,976 MB (20 November). Wave's rows were measured again on 25 November
@@ -372,6 +382,70 @@ Reruns, all kept on file in `bench/`:
   16.38 s, 3.12 Gb: 109.07 s), so those two rows give the median of three standalone
   builds (5.59–6.22 s and 59.69–63.30 s). The SAM check, the HydraMPP check and the
   overflow-checked runs were repeated with the final binary.
+
+## 🌊 Wave 2.2: WFA against the banded DP
+
+Measured on 25 November on the same VM as the comparison below (2 vCPUs, 2 threads,
+glibc malloc defaults, no memory cap), with the 2.1.0 release binary as the DP baseline.
+Scripts and raw results: `bench/pb_wfa_time.py`, `bench/results_pb_wfa.json`,
+`bench/pb_kernel.log`, `bench/val/`.
+
+* **Same alignments, by construction and by test.** On all eight read sets (four
+  simulated DNA sets, two real ONT subsets, RNA-seq against the transcriptome and the
+  genome) `--gap-fill wfa` keeps every placement, flag and MAPQ of 2.1; CIGARs differ only
+  in tied alignments and AS in 3 of 70,714 real-read records. `--gap-fill dp` reproduces
+  2.1 byte for byte, and the overflow-checked build reproduces both modes.
+* **The kernel is much faster** than the banded DP: 2.0–16.8× on 40–100 bp gaps with
+  3–15 % differences, 1.45–67× on 300 bp gaps.
+* **End to end it hardly matters,** because most gaps never reach a kernel (the shortcuts
+  close them): gap filling is 1–7 % of single-thread time on Illumina, polished ONT, HiFi
+  and RNA-seq. On simulated raw ONT (26 % of the time) WFA cuts gap filling by 15 % and
+  CPU time by 5 %. On real ONT reads (31–33 % of the time) the gaps are divergent, WFA
+  declines ~22 % of the gaps it tries, and CPU time moves −0.8 % / +3.7 % — inside the
+  ±4.5 % spread between 2.1 and 2.2 `dp`, which do identical work. **The DP stays the
+  default;** `--gap-fill wfa` is worth trying on accurate long reads.
+
+### In the mapper: Wave 2.1 vs 2.2 `dp` vs 2.2 `wfa`, prebuilt chr21 index, 2 threads
+
+CPU time (user + system) and wall time = median of 5 rotating runs (blocking `wait4`, output discarded). 2.1 and 2.2 `dp` do identical work, so their difference is the run-to-run noise. *Gap filling* = thread time in between-anchor gap filling from one `WAVE_PROF=1` single-thread run per binary, and its share of all profiled stages.
+
+| read set | CPU 2.1 | CPU 2.2 dp | CPU 2.2 wfa | wfa vs dp | dp vs 2.1 (noise) | wall 2.1 | wall 2.2 wfa | gap filling, share (dp) | gap filling dp → wfa | WFA gaps | handed to DP |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| Illumina 150 bp | 1.43 s | 1.46 s | 1.45 s | -0.5 % | +2.1 % | 0.78 s | 0.78 s | 3.2 % | 0.035 → 0.042 s | 3,621 | 457 |
+| ONT raw | 2.35 s | 2.40 s | 2.28 s | -5.3 % | +2.5 % | 1.24 s | 1.18 s | 25.7 % | 0.583 → 0.495 s | 79,349 | 736 |
+| ONT polished | 1.49 s | 1.54 s | 1.44 s | -6.5 % | +3.3 % | 0.78 s | 0.76 s | 7.4 % | 0.082 → 0.080 s | 4,245 | 9 |
+| PacBio HiFi | 2.22 s | 2.12 s | 2.17 s | +2.5 % | -4.5 % | 1.15 s | 1.13 s | 6.4 % | 0.117 → 0.113 s | 7,060 | 15 |
+| Real ONT, 10,000 reads | 5.69 s | 5.85 s | 5.80 s | -0.8 % | +2.7 % | 2.91 s | 2.96 s | 30.5 % | 1.660 → 1.866 s | 10,615 | 3,141 |
+| Real ONT, 47,994 reads | 14.50 s | 13.94 s | 14.45 s | +3.7 % | -3.9 % | 7.34 s | 7.30 s | 32.9 % | 4.710 → 4.671 s | 40,808 | 11,711 |
+| RNA-seq vs transcriptome (-N 100) | 34.91 s | 34.00 s | 34.85 s | +2.5 % | -2.6 % | 17.79 s | 17.73 s | 3.3 % | 1.001 → 1.050 s | 43,382 | 4,430 |
+| RNA-seq vs genome | 19.45 s | 19.31 s | 19.57 s | +1.3 % | -0.7 % | 10.04 s | 10.08 s | 1.2 % | 0.182 → 0.207 s | 9,678 | 1,291 |
+
+### The gap kernel alone: ns per gap (2,000 random gaps × 10, ONT scoring, band as in the mapper)
+
+At 1 % differences the 40- and 100-bp gaps are closed by the ungapped / single-indel shortcuts before either kernel runs, so those rows time the shortcut, not the kernel.
+
+| gap length | differences | banded DP | WFA | WFA speed-up |
+|---:|---:|---:|---:|---:|
+| 40 bp | 1 % | 79 ns | 86 ns | 0.92× |
+| 40 bp | 3 % | 4,302 ns | 423 ns | 10.18× |
+| 40 bp | 5 % | 4,481 ns | 425 ns | 10.55× |
+| 40 bp | 10 % | 5,663 ns | 1,421 ns | 3.98× |
+| 40 bp | 15 % | 5,896 ns | 2,947 ns | 2.00× |
+| 100 bp | 1 % | 168 ns | 153 ns | 1.10× |
+| 100 bp | 3 % | 16,409 ns | 976 ns | 16.80× |
+| 100 bp | 5 % | 17,495 ns | 2,401 ns | 7.29× |
+| 100 bp | 10 % | 21,137 ns | 7,916 ns | 2.67× |
+| 100 bp | 15 % | 20,727 ns | 11,853 ns | 1.75× |
+| 300 bp | 1 % | 81,399 ns | 1,207 ns | 67.42× |
+| 300 bp | 3 % | 84,984 ns | 7,109 ns | 11.96× |
+| 300 bp | 5 % | 88,696 ns | 23,676 ns | 3.75× |
+| 300 bp | 10 % | 101,922 ns | 37,548 ns | 2.71× |
+| 300 bp | 15 % | 91,482 ns | 63,199 ns | 1.45× |
+
+The full application-note benchmark — Wave 2.1 and 2.2 + WFA against bonefish 0.5.0,
+minimap2-pure-rs 0.5.3, minimap2 2.31, HISAT2 2.2.3, salmon 2.12.0 / 1.10.3 and kallisto
+0.52.0 on the sets below — is in `bench/pb_tables.md` (CSV in `bench/pb/`). Its Wave 2.1
+rows reproduce the comparison below within run-to-run noise.
 
 ## 🆚 Against bwa, bowtie2, HISAT2, minimap2, salmon and kallisto
 
@@ -625,9 +699,11 @@ Notes on the wide comparison:
   localhost TCP (byte-identical output); real multi-node and SLURM runs are untested.
 * **References ≤ 2³² − 1 bases per index** (T2T is 3.1 Gb); larger genomes must be
   split, as with minimap2's default `-I 4G` batching.
-* The 1.x HDC/LSH/WFA modules are retained, compiled and unit-tested, but are no
-  longer on the mapping path; `wave gpu` is now a CPU self-test of their batch-Hamming
-  kernel (the CUDA backend was removed in 2.1 with the rest of the `unsafe` code).
+* The 1.x HDC/LSH modules and the 1.x fitting-mode WFA (`wfa.rs`) are retained,
+  compiled and unit-tested, but are not on the mapping path; the 2.2 gap-filling WFA is a
+  separate global, banded kernel (`wfa_gap.rs`) used only with `--gap-fill wfa`.
+  `wave gpu` is a CPU self-test of the 1.x batch-Hamming kernel (the CUDA backend was
+  removed in 2.1 with the rest of the `unsafe` code).
   MSRV 1.75 is declared and checked with clippy; the build was tested with Rust 1.97
   (no 1.75 toolchain was reachable from this machine).
 
@@ -637,7 +713,7 @@ Notes on the wide comparison:
 @software{white_wave_2026,
   author  = {White III, Richard Allen},
   title   = {Wave: a minimizer-chained read mapper in pure Rust},
-  version = {2.1.0},
+  version = {2.2.0},
   year    = {2026},
   url     = {https://github.com/raw-lab/wave},
   note    = {RAW Lab, UNC Charlotte. Multi-node execution via HydraMPP (Figueroa \& White)},

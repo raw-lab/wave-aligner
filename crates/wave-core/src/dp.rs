@@ -12,6 +12,32 @@
 //! CIGAR ops are emitted as `=`/`X`/`I`/`D` (I consumes query, D consumes ref).
 
 use crate::cigar::{push_op, CigarOp};
+use crate::wfa_gap::WfaGap;
+
+/// Kernel for between-anchor gaps that the ungapped and single-indel fast
+/// paths cannot close.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum GapFill {
+    /// Banded gap-affine dynamic programming (the 2.1 behaviour).
+    #[default]
+    Dp,
+    /// Banded gap-affine wavefront alignment over the same band. A gap whose
+    /// WFA work would exceed `budget_pct` percent of the DP's cell count, or
+    /// that holds an ambiguous base, is handed to the DP. Within a read, WFA
+    /// is attempted while its work so far (declined attempts included) stays
+    /// within `read_pct` percent of the DP cells it has replaced (plus a small
+    /// allowance), so a divergent read stops paying for attempts the DP would
+    /// beat.
+    Wfa { budget_pct: u32, read_pct: u32 },
+}
+
+/// Default per-read WFA work allowance, percent of the DP cells it replaces.
+pub const WFA_READ_PCT: u32 = 100;
+/// WFA work every read may spend before the per-read allowance applies.
+const WFA_READ_SLACK: u64 = 1024;
+
+/// Default WFA work budget per gap, as a percentage of the banded DP's cells.
+pub const WFA_BUDGET_PCT: u32 = 200;
 
 /// Alignment scoring.
 #[derive(Clone, Copy, Debug)]
@@ -55,6 +81,13 @@ pub struct Aligner {
     fp: Vec<i32>,
     tb: Vec<u8>,
     ops: Vec<CigarOp>,
+    /// Gap kernel used by [`Aligner::global`].
+    pub fill: GapFill,
+    /// WFA scratch and counters (used when `fill` is [`GapFill::Wfa`]).
+    pub wf: WfaGap,
+    /// WFA work and replaced DP cells in the current read.
+    read_work: u64,
+    read_cells: u64,
 }
 
 /// Result of an extension.
@@ -83,6 +116,12 @@ fn subst(a: u8, b: u8, sc: &Scoring) -> i32 {
 impl Aligner {
     pub fn new() -> Self {
         Self::default()
+    }
+
+    /// Start a new read (resets the per-read WFA allowance).
+    pub fn new_read(&mut self) {
+        self.read_work = 0;
+        self.read_cells = 0;
     }
 
     /// Global alignment of `q` vs `t`; appends ops to `out` and returns the
@@ -153,6 +192,19 @@ impl Aligner {
         let diff = m as i64 - n as i64;
         let dlo = diff.min(0) - band as i64;
         let dhi = diff.max(0) + band as i64;
+        if let GapFill::Wfa { budget_pct, read_pct } = self.fill {
+            let cells = (n as u64) * ((dhi - dlo + 1) as u64);
+            if self.read_work <= self.read_cells.saturating_mul(read_pct as u64) / 100 + WFA_READ_SLACK {
+                let w0 = self.wf.work;
+                let r = self.wf.align(q, t, sc, dlo, dhi, cells.saturating_mul(budget_pct as u64) / 100, out);
+                self.read_work += self.wf.work - w0;
+                if let Some(s) = r {
+                    // only cells WFA actually replaced earn allowance
+                    self.read_cells += cells;
+                    return s;
+                }
+            }
+        }
         let (ei, ej, score) = self.core(q, t, sc, dlo, dhi, None);
         debug_assert_eq!((ei, ej), (n, m));
         self.traceback(q, t, dlo, dhi, ei, ej);
@@ -400,6 +452,12 @@ impl Aligner {
         self.hp = hp;
         self.fp = fp;
         res
+    }
+
+    /// Banded DP score over diagonals `dlo..=dhi` with no fast path (tests).
+    #[cfg(test)]
+    pub(crate) fn dp_global_banded(&mut self, q: &[u8], t: &[u8], sc: &Scoring, dlo: i64, dhi: i64) -> i32 {
+        self.core(q, t, sc, dlo, dhi, None).2
     }
 
     /// Trace back from `(ti, tj)` into `self.ops` (reverse order).
