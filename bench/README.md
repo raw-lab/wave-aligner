@@ -130,3 +130,15 @@ val/run_val.sh                           # 2.2 dp == 2.1 byte for byte; 2.2 wfa 
   `results_pb_wfa.json` are from that rerun (`results_pb_*_wfa2*.jsonl`); the replaced
   records are in `results_pb_*_wfa_preallowfix.jsonl`, `results_pb_wfa_preallowfix.json`
   and `val/val_preallowfix.jsonl`. `--gap-fill dp` output is the same in both binaries.
+
+## Wave 2.3 splice benchmark
+
+`pb_splice_jobs.py` writes `jobs_splice.json`; `run_splice.sh` runs it with
+`runjobs.py` (scored first pass) and the timing repeats (`cmp_repeat.py`, median of 3
+for jobs under 120 s); `pb_splice_tables.py` renders `splice_tables.md` from
+`results_splice.jsonl` and `results_splice_rep.jsonl`. Data: `rna/sim_rna.py` (1 M
+short reads, as in 2.2) and `rna/sim_rna_long.py` (50,000 nanopore-like cDNA reads from
+the same transcripts and TPMs: `sim_rna_long.py rna/ref/chr21.fa rna/ref/chr21.gtf
+rna/data rna/long 50000 31`). Scoring: `rna/eval_rna.py genome` and
+`rna/eval_rna_long.py` (interval-based, so it also works for reads with indels).
+`val1c/` holds the single-crate byte-identity check against 2.2.0.

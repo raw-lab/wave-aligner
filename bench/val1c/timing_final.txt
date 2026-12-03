@@ -1,0 +1,8 @@
+ill.220                  wall    0.81s  cpu    1.53s  rss    74.0 MB   walls [0.87, 0.81, 0.79]
+ill.230                  wall    0.84s  cpu    1.56s  rss    70.2 MB   walls [0.87, 0.84, 0.79]
+ont.220                  wall    1.25s  cpu    2.41s  rss    82.9 MB   walls [1.32, 1.17, 1.25]
+ont.230                  wall    1.21s  cpu    2.34s  rss    78.8 MB   walls [1.24, 1.21, 1.21]
+hifi.220                 wall    1.16s  cpu    2.24s  rss    77.5 MB   walls [1.13, 1.19, 1.16]
+hifi.230                 wall    1.20s  cpu    2.30s  rss    73.4 MB   walls [1.2, 1.26, 1.18]
+rnag.220                 wall   10.74s  cpu   20.71s  rss    76.1 MB   walls [10.74, 10.84, 10.52]
+rnag.230                 wall   10.49s  cpu   20.23s  rss    71.9 MB   walls [10.53, 10.49, 10.32]

@@ -1,25 +1,48 @@
-[workspace]
-resolver = "2"
-members = [
-    "crates/wave-core",
-    "crates/wave-io",
-    "crates/wave-cli",
-    "crates/wave-gpu",
-]
-
-[workspace.package]
-version = "2.2.0"
+[package]
+name = "wave-aligner"
+version = "2.3.0"
 edition = "2021"
+rust-version = "1.75"
 license = "CC-BY-NC-4.0"
 authors = ["Richard Allen White III <rwhit101@charlotte.edu>", "RAW Lab"]
 repository = "https://github.com/raw-lab/wave"
-rust-version = "1.75"
+readme = "README.md"
+description = "Pure-Rust short- and long-read aligner: compact minimizer index, anchor-guided gap-affine alignment, splice-aware RNA mode, SAM/BAM output. Library (`wave`) plus the `wave` command-line tool."
+keywords = ["bioinformatics", "alignment", "genomics", "sequencing", "rna-seq"]
+categories = ["science::bioinformatics", "command-line-utilities"]
+# The crates.io package carries only what builds the crate; bench/ stays in the repo.
+include = ["/src/**/*.rs", "/Cargo.toml", "/Cargo.lock", "/README.md", "/LICENSE"]
+autobins = false
 
-[workspace.dependencies]
+[lib]
+# crates.io's `wave` is taken, so the package is `wave-aligner`; the library
+# keeps the tool's name (`use wave::mapper::Mapper;`), as `md-5` does with `md5`.
+name = "wave"
+path = "src/lib.rs"
+
+[[bin]]
+name = "wave"
+path = "src/bin/wave/main.rs"
+required-features = ["cli"]
+doc = false
+
+[dependencies]
 rayon = "1.8"
+# Pure-Rust DEFLATE (miniz_oxide backend) — no system zlib, keeps the build 100% Rust.
 flate2 = { version = "1.0", default-features = false, features = ["rust_backend"] }
-anyhow = "1.0"
-clap = { version = "=4.4.18", features = ["derive"] }
+clap = { version = "=4.4.18", features = ["derive"], optional = true }
+anyhow = { version = "1.0", optional = true }
+# HydraMPP (RAW Lab): distributes read batches across nodes (local/host/client/SLURM).
+# Engine-only build of the crate: serde + bincode + gethostname.
+hydra-mpp = { version = "1.0", default-features = false, optional = true }
+
+[features]
+default = ["cli", "hydra"]
+# The `wave` binary (clap + anyhow). Library users can turn it off:
+# `wave-aligner = { version = "2", default-features = false }`.
+cli = ["dep:clap", "dep:anyhow"]
+# Multi-node batch distribution with HydraMPP (on by default).
+hydra = ["cli", "dep:hydra-mpp"]
 
 [profile.release]
 opt-level = 3
@@ -27,8 +50,7 @@ lto = "thin"
 codegen-units = 1
 panic = "abort"
 
-# Release speed with debug-build arithmetic checks: overflow panics instead of
-# wrapping. Used to run whole data sets under the checks a debug build has.
+# Release speed with debug arithmetic checks: `cargo build --profile checked`.
 [profile.checked]
 inherits = "release"
 overflow-checks = true

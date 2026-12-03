@@ -1,0 +1,218 @@
+[
+ {
+  "cmd": "/home/claude/wave/target/release/wave index -q -r rna/ref/chr21.fa -o rna/out/pb_g.wave23.wav2 -t 2",
+  "timeout": 1800,
+  "id": "idx/wave23/genome#r1",
+  "out": null
+ },
+ {
+  "cmd": "/home/claude/tools/cmpenv/bin/hisat2-build -p 2 rna/ref/chr21.fa rna/out/pb_g.ht2",
+  "timeout": 3600,
+  "id": "idx/hisat2/genome#r1",
+  "out": null
+ },
+ {
+  "cmd": "/home/claude/tools/cmpenv/bin/minimap2 -x splice:sr -t 2 -d rna/out/pb_g.mm2.splicesr.mmi rna/ref/chr21.fa",
+  "timeout": 1800,
+  "id": "idx/minimap2-splicesr/genome#r1",
+  "out": null
+ },
+ {
+  "cmd": "/home/claude/tools/cmpenv/bin/minimap2 -x splice -t 2 -d rna/out/pb_g.mm2.splice.mmi rna/ref/chr21.fa",
+  "timeout": 1800,
+  "id": "idx/minimap2-splice/genome#r1",
+  "out": null
+ },
+ {
+  "cmd": "/home/claude/tools/cmpenv/bin/hisat2 -p 2 -x rna/out/pb_g.ht2 -U rna/data/reads.fq",
+  "timeout": 3600,
+  "id": "rna-sr/hisat2#r1",
+  "out": "/dev/null"
+ },
+ {
+  "cmd": "/home/claude/wave/target/release/wave align -q -x rna/out/pb_g.wave23.wav2 rna/data/reads.fq -p splice:sr -t 2",
+  "timeout": 3600,
+  "id": "rna-sr/wave23-splice#r1",
+  "out": "/dev/null"
+ },
+ {
+  "cmd": "/home/claude/wave/target/release/wave align -q -x rna/out/pb_g.wave23.wav2 rna/data/reads.fq -p splice:sr -t 2 --single-pass",
+  "timeout": 3600,
+  "id": "rna-sr/wave23-splice-1pass#r1",
+  "out": "/dev/null"
+ },
+ {
+  "cmd": "/home/claude/wave/target/release/wave align -q -x rna/out/pb_g.wave23.wav2 rna/data/reads.fq -p sr -t 2",
+  "timeout": 3600,
+  "id": "rna-sr/wave23-unspliced#r1",
+  "out": "/dev/null"
+ },
+ {
+  "cmd": "/home/claude/tools/cmpenv/bin/minimap2 -ax splice:sr -t 2 rna/out/pb_g.mm2.splicesr.mmi rna/data/reads.fq",
+  "timeout": 3600,
+  "id": "rna-sr/minimap2#r1",
+  "out": "/dev/null"
+ },
+ {
+  "cmd": "/home/claude/wave/target/release/wave align -q -x rna/out/pb_g.wave23.wav2 rna/long/reads.fq -p splice -t 2",
+  "timeout": 3600,
+  "id": "rna-lr/wave23-splice#r1",
+  "out": "/dev/null"
+ },
+ {
+  "cmd": "/home/claude/wave/target/release/wave align -q -x rna/out/pb_g.wave23.wav2 rna/long/reads.fq -p ont -t 2",
+  "timeout": 3600,
+  "id": "rna-lr/wave23-unspliced#r1",
+  "out": "/dev/null"
+ },
+ {
+  "cmd": "/home/claude/tools/cmpenv/bin/hisat2 -p 2 -x rna/out/pb_g.ht2 -U rna/long/reads.fq",
+  "timeout": 7200,
+  "id": "rna-lr/hisat2#r1",
+  "out": "/dev/null"
+ },
+ {
+  "cmd": "/home/claude/wave/target/release/wave index -q -r rna/ref/chr21.fa -o rna/out/pb_g.wave23.wav2 -t 2",
+  "timeout": 1800,
+  "id": "idx/wave23/genome#r2",
+  "out": null
+ },
+ {
+  "cmd": "/home/claude/tools/cmpenv/bin/hisat2-build -p 2 rna/ref/chr21.fa rna/out/pb_g.ht2",
+  "timeout": 3600,
+  "id": "idx/hisat2/genome#r2",
+  "out": null
+ },
+ {
+  "cmd": "/home/claude/tools/cmpenv/bin/minimap2 -x splice:sr -t 2 -d rna/out/pb_g.mm2.splicesr.mmi rna/ref/chr21.fa",
+  "timeout": 1800,
+  "id": "idx/minimap2-splicesr/genome#r2",
+  "out": null
+ },
+ {
+  "cmd": "/home/claude/tools/cmpenv/bin/minimap2 -x splice -t 2 -d rna/out/pb_g.mm2.splice.mmi rna/ref/chr21.fa",
+  "timeout": 1800,
+  "id": "idx/minimap2-splice/genome#r2",
+  "out": null
+ },
+ {
+  "cmd": "/home/claude/tools/cmpenv/bin/hisat2 -p 2 -x rna/out/pb_g.ht2 -U rna/data/reads.fq",
+  "timeout": 3600,
+  "id": "rna-sr/hisat2#r2",
+  "out": "/dev/null"
+ },
+ {
+  "cmd": "/home/claude/wave/target/release/wave align -q -x rna/out/pb_g.wave23.wav2 rna/data/reads.fq -p splice:sr -t 2",
+  "timeout": 3600,
+  "id": "rna-sr/wave23-splice#r2",
+  "out": "/dev/null"
+ },
+ {
+  "cmd": "/home/claude/wave/target/release/wave align -q -x rna/out/pb_g.wave23.wav2 rna/data/reads.fq -p splice:sr -t 2 --single-pass",
+  "timeout": 3600,
+  "id": "rna-sr/wave23-splice-1pass#r2",
+  "out": "/dev/null"
+ },
+ {
+  "cmd": "/home/claude/wave/target/release/wave align -q -x rna/out/pb_g.wave23.wav2 rna/data/reads.fq -p sr -t 2",
+  "timeout": 3600,
+  "id": "rna-sr/wave23-unspliced#r2",
+  "out": "/dev/null"
+ },
+ {
+  "cmd": "/home/claude/tools/cmpenv/bin/minimap2 -ax splice:sr -t 2 rna/out/pb_g.mm2.splicesr.mmi rna/data/reads.fq",
+  "timeout": 3600,
+  "id": "rna-sr/minimap2#r2",
+  "out": "/dev/null"
+ },
+ {
+  "cmd": "/home/claude/wave/target/release/wave align -q -x rna/out/pb_g.wave23.wav2 rna/long/reads.fq -p splice -t 2",
+  "timeout": 3600,
+  "id": "rna-lr/wave23-splice#r2",
+  "out": "/dev/null"
+ },
+ {
+  "cmd": "/home/claude/wave/target/release/wave align -q -x rna/out/pb_g.wave23.wav2 rna/long/reads.fq -p ont -t 2",
+  "timeout": 3600,
+  "id": "rna-lr/wave23-unspliced#r2",
+  "out": "/dev/null"
+ },
+ {
+  "cmd": "/home/claude/tools/cmpenv/bin/hisat2 -p 2 -x rna/out/pb_g.ht2 -U rna/long/reads.fq",
+  "timeout": 7200,
+  "id": "rna-lr/hisat2#r2",
+  "out": "/dev/null"
+ },
+ {
+  "cmd": "/home/claude/wave/target/release/wave index -q -r rna/ref/chr21.fa -o rna/out/pb_g.wave23.wav2 -t 2",
+  "timeout": 1800,
+  "id": "idx/wave23/genome#r3",
+  "out": null
+ },
+ {
+  "cmd": "/home/claude/tools/cmpenv/bin/hisat2-build -p 2 rna/ref/chr21.fa rna/out/pb_g.ht2",
+  "timeout": 3600,
+  "id": "idx/hisat2/genome#r3",
+  "out": null
+ },
+ {
+  "cmd": "/home/claude/tools/cmpenv/bin/minimap2 -x splice:sr -t 2 -d rna/out/pb_g.mm2.splicesr.mmi rna/ref/chr21.fa",
+  "timeout": 1800,
+  "id": "idx/minimap2-splicesr/genome#r3",
+  "out": null
+ },
+ {
+  "cmd": "/home/claude/tools/cmpenv/bin/minimap2 -x splice -t 2 -d rna/out/pb_g.mm2.splice.mmi rna/ref/chr21.fa",
+  "timeout": 1800,
+  "id": "idx/minimap2-splice/genome#r3",
+  "out": null
+ },
+ {
+  "cmd": "/home/claude/tools/cmpenv/bin/hisat2 -p 2 -x rna/out/pb_g.ht2 -U rna/data/reads.fq",
+  "timeout": 3600,
+  "id": "rna-sr/hisat2#r3",
+  "out": "/dev/null"
+ },
+ {
+  "cmd": "/home/claude/wave/target/release/wave align -q -x rna/out/pb_g.wave23.wav2 rna/data/reads.fq -p splice:sr -t 2",
+  "timeout": 3600,
+  "id": "rna-sr/wave23-splice#r3",
+  "out": "/dev/null"
+ },
+ {
+  "cmd": "/home/claude/wave/target/release/wave align -q -x rna/out/pb_g.wave23.wav2 rna/data/reads.fq -p splice:sr -t 2 --single-pass",
+  "timeout": 3600,
+  "id": "rna-sr/wave23-splice-1pass#r3",
+  "out": "/dev/null"
+ },
+ {
+  "cmd": "/home/claude/wave/target/release/wave align -q -x rna/out/pb_g.wave23.wav2 rna/data/reads.fq -p sr -t 2",
+  "timeout": 3600,
+  "id": "rna-sr/wave23-unspliced#r3",
+  "out": "/dev/null"
+ },
+ {
+  "cmd": "/home/claude/tools/cmpenv/bin/minimap2 -ax splice:sr -t 2 rna/out/pb_g.mm2.splicesr.mmi rna/data/reads.fq",
+  "timeout": 3600,
+  "id": "rna-sr/minimap2#r3",
+  "out": "/dev/null"
+ },
+ {
+  "cmd": "/home/claude/wave/target/release/wave align -q -x rna/out/pb_g.wave23.wav2 rna/long/reads.fq -p splice -t 2",
+  "timeout": 3600,
+  "id": "rna-lr/wave23-splice#r3",
+  "out": "/dev/null"
+ },
+ {
+  "cmd": "/home/claude/wave/target/release/wave align -q -x rna/out/pb_g.wave23.wav2 rna/long/reads.fq -p ont -t 2",
+  "timeout": 3600,
+  "id": "rna-lr/wave23-unspliced#r3",
+  "out": "/dev/null"
+ },
+ {
+  "cmd": "/home/claude/tools/cmpenv/bin/hisat2 -p 2 -x rna/out/pb_g.ht2 -U rna/long/reads.fq",
+  "timeout": 7200,
+  "id": "rna-lr/hisat2#r3",
+  "out": "/dev/null"
+ }
+]

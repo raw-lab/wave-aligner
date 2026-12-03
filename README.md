@@ -5,25 +5,168 @@
  ██║ █╗ ██║███████║██║   ██║█████╗
  ██║███╗██║██╔══██║╚██╗ ██╔╝██╔══╝
  ╚███╔███╔╝██║  ██║ ╚████╔╝ ███████╗
-  ╚══╝╚══╝ ╚═╝  ╚═╝  ╚═══╝  ╚══════╝   🌊  v2.2
+  ╚══╝╚══╝ ╚═╝  ╚═╝  ╚═══╝  ╚══════╝   🌊  v2.3
 </pre>
 
 # Wave — a minimizer-chained read mapper in pure Rust
 
-![version](https://img.shields.io/badge/version-2.2.0-informational)
+![version](https://img.shields.io/badge/version-2.3.0-informational)
+![crates.io](https://img.shields.io/badge/crates.io-wave--aligner-orange)
 ![license](https://img.shields.io/badge/license-CC--BY--NC--4.0-blue)
 ![rust](https://img.shields.io/badge/rust-1.75%2B-orange)
-![tests](https://img.shields.io/badge/tests-81%20passing-brightgreen)
+![tests](https://img.shields.io/badge/tests-90%20passing-brightgreen)
 ![pure rust](https://img.shields.io/badge/100%25-Rust-000000)
 ![unsafe](https://img.shields.io/badge/unsafe-forbidden-success)
 ![HydraMPP](https://img.shields.io/badge/multi--node-HydraMPP-purple)
 ![reads](https://img.shields.io/badge/reads-ONT%20%7C%20HiFi%20%7C%20Illumina-success)
+![RNA](https://img.shields.io/badge/RNA-splice--aware%20short%20%2B%20long-teal)
 
 **Wave** maps Oxford Nanopore (raw and polished), PacBio HiFi and Illumina reads to
 a reference and writes SAM/BAM with primary, supplementary (`SA`) and optional
-secondary records. One compact index serves every read type. Within a node it
-parallelises with rayon; across nodes it distributes read batches with
+secondary records. With `--splice` it aligns RNA-seq and cDNA reads, short or long,
+across introns. One compact index serves every read type and both modes. Within a node
+it parallelises with rayon; across nodes it distributes read batches with
 **HydraMPP** (RAW Lab), from a laptop to a SLURM allocation, with the same binary.
+It is one crate on crates.io, **`wave-aligner`**: the `wave` command and the `wave`
+library.
+
+## What changed in 2.0 — and why
+
+Wave 1.x was built around short reads: every candidate locus got a whole-read
+gap-affine wavefront alignment *before* any colinearity check, and repetitive
+minimizers were never masked. On real nanopore data against a human reference this
+collapsed: reads with no true locus spent minutes aligning repeat hits, and a
+failed banded alignment retried unbanded with memory quadratic in read length.
+Against GRCh38 chr21 alone, v1.2.0 is **OOM-killed (~6 GB)** on simulated ONT, on
+HiFi and on the real DG3e6 reads; on GRCh38 chr1/21/22/MT it managed ~3 reads/s.
+
+2.0 replaces the mapping core:
+
+| | 1.x | 2.0 |
+|---|---|---|
+| seeds | all minimizer hits | repeat-masked (`-f` quantile) + per-read anchor budget |
+| locus selection | diagonal clustering | colinear DP chaining (minimap2-style gap cost, skip heuristic, exact-continuation exit) |
+| base alignment | whole read per candidate | only **between anchors** (ungapped / single-indel fast paths, banded Gotoh) and z-drop **end extension** |
+| long anchor-free gaps | — | **local 11-mer re-anchoring**; unrelated stretches split instead of aligned |
+| split reads | none (recovered downstream) | native supplementary records with `SA`, hard-clipped `SEQ` |
+| MAPQ | score ratio | chain + DP: close paralogs are **base-aligned as competitors**, MAPQ from differential-site evidence |
+| index | 64-bit hashes + `u32` offsets | **WAV2**: invertible 2k-bit hash, residual keys under a cache-line directory, 24-key count blocks, `u32` positions + packed strand, 2-bit reference |
+| index build | one in-memory pass | reference sketched **once** (block sliding-minimum kernel); 16 hash bins replayed from a 1-byte-per-minimizer log; stable radix sort |
+| scale-out | rayon | rayon + **HydraMPP** (local / host / client / SLURM) |
+
+## What changed in 2.1
+
+* **No `unsafe` code.** 2.0.0 had `unsafe` in the runtime-dispatched AVX2 sketch
+  kernel, an `mmap`-backed build buffer and a raw-pointer radix scatter (all new in
+  2.0), plus the AVX2 Hamming kernel and the CUDA kernel launch carried over from 1.x.
+  All are gone: the sketch kernel is portable array code the compiler vectorises, the
+  radix sort scatters through disjoint safe sub-slices, build buffers are plain `Vec`s,
+  and the CUDA backend — never tested on hardware and not on the mapping path — was
+  removed (`wave gpu` remains as a CPU self-test). Every crate root carries
+  `#![forbid(unsafe_code)]`. Indexes are byte-identical to 2.0.0.
+* **Integer overflow in the banded DP.** The first in-band column `i + dlo` was cast to
+  `usize` before the band offset was added; where the band reaches left of column 0 the
+  cast wrapped. Release builds wrapped back to the right index (identical records),
+  debug builds panicked on every data set. The column is now formed in signed
+  arithmetic. All tests and all benchmark data sets, the 3.12 Gb reference included,
+  run under overflow checks with output identical to the release build
+  (`cargo build --profile checked`: release speed with debug arithmetic checks).
+* **MAPQ for long reads.** One differential site against the best paralog is still
+  never a confident placement, but two now can be (the systematic-error allowance is ½
+  site instead of 1), and on noisy reads (≥ 5 % divergence) each net differential site
+  is worth at least 6 phred instead of nothing: an error has to reproduce the
+  paralog's allele, which even a systematic nanopore error does at most ~1 time in 4.
+  Placements and alignments are unchanged; only MAPQ (and the MAPQ inside `SA` tags)
+  rises, on reads ≥ 2 sites ahead of their paralog. Still no wrong placement at
+  MAPQ ≥ 20 on any simulated set.
+* **Short reads in masked repeats take the exact copy.** When most of a read's
+  minimizers are masked as repetitive, every copy of the repeat chains on the same
+  few seeds (tied chain scores over 20–35 bp). Competing chains were base-aligned only
+  when the best chain covered ≥ 30 % of the read, so a tie was settled by chain order
+  — 21 of 100,000 simulated Illumina reads had a better-scoring alignment than their
+  primary (e.g. 150M, NM 0 at the true copy vs 103M47S, NM 4). Short reads now always
+  align their tied competitors (≤ 5, as before); long reads are unchanged (their
+  output is byte-identical). Regression test:
+  `short_read_in_masked_repeat_takes_exact_copy`.
+* **Mapping memory no longer grows with batches.** Reads used to move through
+  8-megabase batches, up to four of them in flight plus a concatenated copy of each
+  batch's SAM. A windowed pipeline now maps 64 kb chunks as they arrive and writes them
+  back in order, with at most `--inflight-mb` (default 1) megabases per thread between
+  reading and writing. From a prebuilt chr21 index, peak memory fell from 146–184 MB to
+  73–86 MB on the six read sets, output byte-identical, wall times within run-to-run
+  noise. Test: `windowed_pipeline_matches_single_pass_in_order`.
+* **The best alignment is always the primary.** With secondaries requested (`-N`), a
+  read that fits more copies than are aligned as competitors (many isoforms of a gene)
+  could have a secondary that outscored its primary (909 of 1,000,000 RNA-seq reads
+  against the chr21 transcriptome). The best-scoring alignment now becomes the primary,
+  at MAPQ 0. Test: `best_secondary_is_promoted_to_primary`. Without `-N` nothing changes.
+* **Reads whose every seed is repetitive are seeded anyway.** When all of a read's
+  minimizers exceed the repeat cap, Wave now seeds it with its least repetitive ones,
+  within the per-read anchor budget, at MAPQ near 0 (the read still counts as repeat).
+  This maps 0.09 % more transcriptome reads (Alu-rich lncRNA exons); on the DNA sets
+  it adds 3 Illumina and 5 real ONT reads and changes no other score.
+* **Cost of portability.** Without the runtime AVX2 path the reference sketch is
+  ~25 % slower. On the 3.12 Gb set, building the index in memory and mapping 10,000
+  reads went from 42.1 s (2.0.0) to 44.1 s (2.1) on 2 threads.
+
+## What changed in 2.2
+
+* **WFA gap filling, opt-in (`--gap-fill wfa`).** Between two anchors, a gap that the
+  ungapped and single-indel fast paths cannot close used to go to the banded gap-affine
+  DP. It can now go to a gap-affine **wavefront alignment** (WFA, Marco-Sola *et al.*
+  2021) confined to the *same* diagonal band, so both kernels return the same optimum
+  (`src/wfa_gap.rs`). Wave's match bonus is folded into WFA's penalties
+  by the global transformation x = 2(a+b), o' = 2o, e' = 2e+a, score = (a·(n+m) − P)/2.
+  Sequences are aligned reversed, so greedy match extension places every gap leftmost,
+  as the DP traceback does. WFA work grows with the number of differences rather than
+  with gap length × band, so each gap gets a budget (`--wfa-budget`, default 200 % of
+  the DP's cell count) and each read an allowance (`--wfa-read`: WFA work may reach
+  100 % of the DP cells that WFA has actually replaced in that read, plus 1,024 units;
+  once a read spends more, its remaining gaps go straight to the DP). Gaps over budget,
+  and gaps holding an ambiguous base, go to the DP. The allowance resets per read, so
+  output does not depend on the thread count.
+* **The DP stays the default.** With `--gap-fill dp` (the default) 2.2.0 reproduces
+  2.1.0 byte for byte (SAM minus `@PG`) on all eight benchmark read sets, DNA and
+  RNA-seq. With `--gap-fill wfa` no placement, flag or MAPQ changes on any set; CIGARs
+  differ only where equal-scoring alignments tie (2–1,839 records per set), and AS
+  differs in 3 of 70,714 real-read records (by 2–9), because AS uses the two-piece
+  long-gap cost while both kernels optimise the single affine cost. See *Wave 2.2: WFA
+  against the banded DP* below for when WFA pays.
+* **Tests.** `matches_banded_dp_fuzz` (WFA = banded DP score and a valid CIGAR on
+  about 4,500 random gaps, three presets, 1–30 % of bases edited), `gaps_left_aligned`,
+  `declines_cleanly`, and the mapper-level `wfa_gap_fill_matches_dp` (same placements,
+  scores and MAPQs as the DP for every alignment, all four presets). The overflow-checked
+  build reproduces the release WFA output on every set.
+* **HydraMPP nodes now honour `--max-iter`** (it was applied only to local mapping) and
+  the gap kernel options.
+
+## What changed in 2.3
+
+* **One crate.** The `wave-core`, `wave-io`, `wave-gpu` and `wave-cli` workspace is now
+  a single package, **`wave-aligner`** on crates.io (the name `wave` was taken there):
+  the library is still called `wave` (`use wave::mapper::Mapper;` — the old crates are
+  its modules `wave::io`, `wave::gpu`, …) and the binary is still `wave`.
+  `cargo install wave-aligner --locked` installs it. Features: `cli` (clap + anyhow,
+  the binary) and `hydra` (HydraMPP), both on by default; a library user can turn
+  them off. Same code, same release profile (thin LTO, one codegen unit, abort on
+  panic): on all eight benchmark read sets the 2.3 binary reproduces 2.2.0 byte for
+  byte (SAM minus `@PG`, both gap kernels; BAM records; the `.wav2` file) at the same
+  speed (`bench/val1c/`).
+* **Splice-aware mode** (`--splice`, or presets `splice:sr`, `splice`, `splice:hq`) for
+  RNA-seq and for nanopore/PacBio cDNA and direct-RNA reads: introns in chaining,
+  junctions placed on splice motifs, short exons found between seeds, read ends rescued
+  across junctions learnt during the run, `N` in the CIGAR and an `XS:A` strand tag.
+  See *Wave 2.3: splice-aware mapping* below. Against HISAT2 on 1 M simulated RNA-seq
+  reads it is 1.87× faster, uses 8 % less memory and is more accurate on every measure
+  (96.07 % vs 95.26 % of spliced reads with every junction exact); on 50,000 noisy
+  cDNA long reads, which HISAT2 cannot map, it finds 93.4 % of the introns exactly
+  (minimap2: 92.4 %, 10.8× slower).
+* **Smaller resident index.** Occurrence positions are bit-packed in memory at the
+  width the reference needs — 27 bits for chr21 instead of 32 — so a chr21 index takes
+  4.4 MB (7 %) less RAM. The `.wav2` file is unchanged (positions are packed while
+  loading and unpacked when saving); output and speed are unchanged.
+* **`--inflight-mb` takes fractions** (default 1; 0.25 in splice mode, whose spill and
+  rescue passes use the memory instead).
 
 ## 🧬 Pipeline
 
@@ -52,14 +195,30 @@ flowchart LR
 ## 🛠️ Build
 
 ```bash
-cargo build --release            # HydraMPP support is on by default
-# binary: target/release/wave
-cargo build --release --no-default-features   # without HydraMPP
-cargo test --release             # 81 tests; they also pass in a debug build (overflow checks on)
+cargo install wave-aligner --locked   # from crates.io: installs the `wave` binary
+# or, from a checkout:
+cargo build --release                 # binary: target/release/wave (HydraMPP on by default)
+cargo build --release --no-default-features --features cli   # without HydraMPP
+cargo test --release                  # 90 tests; they also pass in a debug build (overflow checks on)
+```
+
+As a library (`Cargo.toml`: `wave-aligner = { version = "2.3", default-features = false }`
+skips clap and HydraMPP):
+
+```rust
+use wave::mapper::{MapOpts, Mapper, Scratch};
+use wave::mmidx::MmIndex;
+
+let idx = MmIndex::load("chr21.wav2")?;
+let m = Mapper::new(&idx, MapOpts::preset("splice:sr").unwrap());
+let mut s = Scratch::default();
+for a in m.map(b"ACGT…", &mut s).alns {
+    println!("{} {} {:?}", a.pos, a.mapq, a.cigar); // cigar: =/X/I/D/N ops
+}
 ```
 
 Pure Rust: no htslib, no system zlib (miniz_oxide), no C aligner libraries, and **no
-`unsafe` code** in Wave — each of its four crate roots carries
+`unsafe` code** in Wave — the library and binary roots both carry
 `#![forbid(unsafe_code)]`, so the compiler rejects any (HydraMPP forbids it too). The
 crates Wave builds on — rayon/crossbeam (thread pool), flate2 with crc32fast and
 simd-adler32 (gzip/BGZF checksums), serde/bincode, gethostname/libc — use `unsafe`
@@ -88,6 +247,12 @@ wave align -x ref.wav2 reads.fq -R '@RG\tID:run1\tSM:s1' --eqx -N 3
 # between-anchor gaps by wavefront alignment instead of the banded DP (same optimum)
 wave align -x ref.wav2 hifi.fq.gz -p hifi --gap-fill wfa > hifi.sam
 
+# RNA: spliced alignment, same index (no annotation needed)
+wave align -x ref.wav2 rnaseq.fq.gz  -p splice:sr -t 16 > rna.sam     # Illumina RNA-seq
+wave align -x ref.wav2 cdna_ont.fq   -p splice    -t 16 > cdna.sam    # nanopore cDNA / direct RNA
+wave align -x ref.wav2 isoseq.fq     -p splice:hq -t 16 > iso.sam     # PacBio Iso-Seq, Q20+ ONT
+wave align -x ref.wav2 rnaseq.fq -p sr --splice --max-intron 200000   # --splice works on any preset
+
 # counts per contig or per GFF3/BED feature (primary alignments)
 wave count -x ref.wav2 reads.fq --gff genes.gff3 > counts.tsv
 ```
@@ -98,9 +263,14 @@ wave count -x ref.wav2 reads.fq --gff genes.gff3 > counts.tsv
 | `ont-hq` | Q20+ / polished nanopore | 1,4,6,2; 26,1 | 200 | |
 | `hifi` | PacBio HiFi / CCS | 1,4,6,2; 26,1 | 200 | |
 | `sr` | Illumina | 2,8,12,2; 32,1 | 100 | end bonus, no site allowance |
+| `splice:sr` | Illumina RNA-seq | as `sr` | 100 | `sr` + `--splice` |
+| `splice` | nanopore cDNA / direct RNA | as `ont` | 400 | `ont` + `--splice`, query sketched at index density |
+| `splice:hq` | PacBio Iso-Seq, Q20+ nanopore cDNA | as `ont-hq` | 200 | `ont-hq` + `--splice` |
 
 Overrides: `-f` repeat fraction, `-m` min chain score, `-z` z-drop, `--max-iter`,
-`-N` secondaries, `--inflight-mb` (megabases of reads in flight per thread, default 1),
+`-N` secondaries, `--inflight-mb` (megabases of reads in flight per thread, default 1;
+0.25 in splice mode), `--splice`, `--max-intron` (default 500,000), `--single-pass`
+(splice mode without the junction-database pass), `--tmp-dir` (splice-mode spill file),
 `--batch-mb` (HydraMPP batch size), `--gap-fill dp|wfa` (between-anchor gap kernel,
 default `dp`) with `--wfa-budget` / `--wfa-read` (WFA work per gap / per read, percent
 of the DP cells replaced; defaults 200 / 100). `WAVE_PROF=1` prints a per-stage profile
@@ -141,6 +311,13 @@ Tags: `NM`, `AS`, `de` (gap-compressed divergence), `tp`, `SA` on every record o
 split read (listing exactly the other alignments), `RG` with `-R`. BAM is written by
 a built-in BGZF encoder; CIGARs over 65,535 ops use the `CG:B,I` convention.
 
+Splice mode adds `N` CIGAR operations (introns; not counted in `NM` or `de`), `XS:A:+`/
+`XS:A:-` on spliced alignments whose motifs give the transcript strand, and junction
+penalties in `AS` (0 for GT‥AG/CT‥AC). Reads re-examined against the junction database
+(the second pass) are written after the others, in input order; the output stays
+query-grouped and does not depend on the thread count. `--single-pass` keeps input
+order (at the cost of the rescue).
+
 ## 🗂️ Index format and memory model (`.wav2`)
 
 * **hash** — Thomas Wang's integer mix restricted to 2k bits: a bijection, so for
@@ -150,8 +327,9 @@ a built-in BGZF encoder; CIGARs over 65,535 ops use the `CG:B,I` convention.
 * **residual keys** — u8/u16/u32, whichever the directory leaves;
 * **count blocks** — 24 keys per 32-byte aligned record (u64 base offset + 24 u8
   counts, 255 = overflow table): any key's offset costs one cache line;
-* **positions** — u32 global coordinates; the strand bit is packed into the position
-  for references < 2³¹ bases, kept as a separate bitvector above that;
+* **positions** — global coordinates with the strand bit packed in for references
+  < 2³¹ bases (a separate bitvector above that); `u32` in the file, bit-packed in memory
+  at the width the reference needs (27 bits for a 47 Mb chromosome, 32 for a genome);
 * **reference** — 2-bit packed, non-ACGT runs kept as exception intervals.
 
 At k = 15, w = 10 that is ≈ 6.3 bytes per minimizer occurrence plus 0.25 byte per
@@ -178,8 +356,9 @@ minimizers at a time so independent cache misses overlap.
 ## 📈 Benchmarks
 
 These numbers were measured with 2.1.0. Wave 2.2.0 with the default `--gap-fill dp`
-writes byte-identical output (all eight benchmark read sets, `bench/val/`); for WFA gap
-filling see *Wave 2.2: WFA against the banded DP* below.
+writes byte-identical output (all eight benchmark read sets, `bench/val/`), and so does
+2.3.0 without `--splice` (`bench/val1c/`); for WFA gap filling see *Wave 2.2: WFA
+against the banded DP*, for spliced RNA mapping *Wave 2.3: splice-aware mapping* below.
 
 Measured on one 2-vCPU / 8 GB cloud VM, 2 threads per tool, one job at a time, glibc
 malloc defaults, jobs capped at 5,976 MB (20 November). Wave's rows were measured again on 25 November
@@ -382,6 +561,123 @@ Reruns, all kept on file in `bench/`:
   16.38 s, 3.12 Gb: 109.07 s), so those two rows give the median of three standalone
   builds (5.59–6.22 s and 59.69–63.30 s). The SAM check, the HydraMPP check and the
   overflow-checked runs were repeated with the final binary.
+
+## 🧬 Wave 2.3: splice-aware mapping (`--splice`)
+
+One option, short and long reads, the same index as DNA mapping, no annotation:
+
+* **Introns in chaining.** A predecessor anchor up to `--max-intron` (500 kb) further
+  back on the reference — but not on the read — chains as an intron, at
+  `min(linear, log2 d)` cost instead of being refused.
+* **Exon segments, each on its own window.** The chain is cut wherever the reference
+  skips ≥ 20 bases more than the read; each segment is aligned exactly as in DNA mode
+  (fast paths, banded Gotoh or WFA, 11-mer re-anchoring), against a reference window
+  that never includes the intron.
+* **Junctions placed on motifs.** Between two segments, the read stretch between their
+  anchors — plus up to 8 (short) or 10 (long) bases of each anchor, so a junction is
+  never pinned to a seed edge — is split into a part continuing the upstream exon and a
+  part leading into the downstream one. The split and both intron ends maximise
+  alignment score plus a motif score: GT‥AG and its reverse complement CT‥AC are free,
+  GC‥AG and AT‥AC (and theirs) cost a little, anything else costs more than a
+  mismatch, and a canonical site whose flank breaks the GTR‥YAG consensus loses a
+  point. An O(n) ungapped scan places most junctions and is provably optimal when it
+  scores within one gap-open of all-match; otherwise a banded gap-affine DP runs from
+  both sides and keeps, for every split point, the best end per motif class (one pass
+  each way, then 7 combinations per split). When a read's junctions disagree on the
+  strand, it is realigned with each strand's motifs and the better kept.
+* **Exons too short to seed.** A junction that scores badly may hide an exon shorter
+  than a seed (k = 15). The read stretch is then looked up between the two segments
+  with 11-mers (one pass over the reference between them, ≤ 200 kb) and two junctions
+  are placed through what is found; the better reading wins.
+* **Read ends across junctions, from a junction database.** A read that overhangs a
+  junction by a few bases cannot be chained across it. In the first pass every primary
+  alignment contributes its junctions (flanked by ≥ 12 aligned bases on both sides;
+  long reads 20) to a tally, and a read whose end is clipped, ends in mismatches, or
+  sits just past a site already seen is written to a temp file instead of the output.
+  When the input is done the tally becomes the junction database and those reads are
+  re-examined: an end may be pulled back over up to 12 aligned bases (long reads 24) or
+  pushed into its clip to meet a known junction, and the rest of the read is extended
+  from the junction's other side (repeated for reads that cross two or three junctions
+  near the end). A clean overhang of one or two bases often matches the intron by
+  chance — exons often start with G, like GT — so reads whose end lies within three
+  bases of a junction seen earlier in the run are re-examined too; "earlier" means 64
+  chunks earlier, fixed by input position, so the output never depends on thread
+  timing. On an exact tie a junction seen at least twice wins.
+* **Output** as in DNA mode plus `N` operations and `XS:A`; re-examined reads come
+  after the others (see *Output conventions*).
+
+```mermaid
+flowchart LR
+    R[reads] --> P1["pass 1: map with introns<br/>motif junctions · hidden exons"]
+    P1 -->|clean| O[("SAM / BAM")]
+    P1 -->|"end clipped, mismatched,<br/>or near a seen site"| T[(temp file)]
+    P1 -->|"junctions of primaries"| D["junction tally<br/>→ database"]
+    D --> P2["pass 2: carry ends<br/>across known junctions"]
+    T --> P2
+    P2 --> O
+```
+
+Benchmark: simulated reads from 2,052 expressed GENCODE chr21 transcripts
+(TPM ~ lognormal), mapped to GRCh38 chr21 with no annotation; one 2-vCPU VM, 2 threads
+per tool, prebuilt indexes, one job at a time. Times are medians of 3 runs writing to
+`/dev/null` for jobs under 120 s, else the single scored run (which wrote its SAM);
+peak RAM is the largest over all runs. *Spliced reads with exact junctions*: primary
+on the true locus and strand carrying exactly the true introns. *Intron recall /
+precision*: true introns found exactly in the read's primary / reported introns that
+are true introns of that read. *Bases placed* (short reads): read bases aligned to
+their true genomic position (primary and supplementary). *Exon-base recall /
+precision* (long reads, whose indels move read coordinates): true exonic bases covered
+by the read's alignment blocks / aligned bases that are true exonic bases.
+(`bench/pb_splice_jobs.py`, `bench/rna/eval_rna.py`, `bench/rna/eval_rna_long.py`;
+tables from `bench/pb_splice_tables.py`.)
+
+### Short reads: 1,000,000 × 150 bp RNA-seq, GRCh38 chr21, 2 threads
+
+| aligner | wall | peak RAM | spliced reads with exact junctions | intron recall | intron precision | bases placed | right locus | wrong at MAPQ ≥ 20 |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| HISAT2 2.2.3 | 14.66 s | 74.9 MB | 95.26 % | 95.55 % | 96.25 % | 97.29 % | 97.36 % | 313 |
+| **Wave 2.3 `--splice`** | 7.84 s | 68.6 MB | 96.07 % | 96.27 % | 96.60 % | 97.47 % | 97.48 % | 80 |
+| Wave 2.3 `--splice --single-pass` | 7.23 s | 67.4 MB | 67.23 % | 71.49 % | 96.67 % | 96.72 % | 97.48 % | 80 |
+| Wave 2.3 unspliced | 11.25 s | 70.8 MB | 0.00 % | 0.00 % | 0.00 % | 93.44 % | 97.46 % | 0 |
+| minimap2 2.31 (C) (`splice:sr`) | 33.28 s | 1,026 MB | 71.81 % | 75.62 % | 96.74 % | 96.86 % | 97.50 % | 5 |
+
+### Long reads: 50,000 nanopore-like cDNA reads (≈ 7 % errors, mean 1.5 kb), same genome, 2 threads
+
+| aligner | wall | peak RAM | mapped | intron recall (exact) | within 5 bp | intron precision | spliced reads, all junctions exact | exon-base recall | exon-base precision | wrong at MAPQ ≥ 20 |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| HISAT2 2.2.3 | 44.27 s | 243 MB | 0.10 % | 0.01 % | 0.01 % | 88.46 % | 0.04 % | 0.01 % | 93.47 % | 1 |
+| HISAT2 2.2.3, `--score-min L,0,-1.0` | 1563 s | 2,594 MB | 99.98 % | 4.78 % | 5.51 % | 31.55 % | 2.40 % | 8.32 % | 88.24 % | 3,133 |
+| **Wave 2.3 `--splice`** | 21.39 s | 75.1 MB | 99.41 % | 93.41 % | 95.08 % | 95.59 % | 79.69 % | 98.11 % | 97.76 % | 8 |
+| Wave 2.3 unspliced | 8.33 s | 71.7 MB | 98.11 % | 0.00 % | 0.00 % | 0.00 % | 0.00 % | 86.16 % | 96.05 % | 7 |
+| minimap2 2.31 (C) (`splice`) | 232 s | 1,679 MB | 99.82 % | 92.39 % | 93.50 % | 96.38 % | 72.37 % | 97.96 % | 98.35 % | 6 |
+
+### Index build, chr21, 2 threads
+
+| index | wall | peak RAM |
+|---|---:|---:|
+| Wave `.wav2` (all presets, spliced or not) | 0.81 s | 144 MB |
+| HISAT2 | 19.30 s | 212 MB |
+| minimap2 `splice:sr` | 2.62 s | 591 MB |
+| minimap2 `splice` | 2.77 s | 591 MB |
+
+* **Short reads.** Against HISAT2, Wave `--splice` is 1.87× faster, peaks 6.3 MB
+  (8 %) lower, and is ahead on every accuracy column: 0.81 points more spliced reads
+  with every junction exact, 0.72 more introns found, 0.35 higher intron precision,
+  0.18 more bases placed, 0.12 more reads on the right locus, and 80 instead of 313
+  wrong placements at MAPQ ≥ 20. The single-pass row shows what the junction database
+  does: without it, reads that overhang a junction by fewer bases than a seed stay
+  clipped (67.2 % exact). minimap2's `splice:sr` has no such step (71.8 %).
+* **Long reads.** HISAT2 is a short-read aligner: by default it rejects 99.9 % of
+  these reads; with a relaxed score floor it maps them, mostly as soft-clipped
+  fragments, finding 4.8 % of the introns, in 26 min and 2.6 GB. minimap2's `splice`
+  is the usual tool for this; Wave finds more introns exactly (93.4 % vs 92.4 %), more
+  within 5 bp (95.1 % vs 93.5 %) and gets more reads entirely right (79.7 % vs
+  72.4 %), 10.8× faster in 1/22 of the memory, while minimap2 reports fewer false
+  introns (96.4 % vs 95.6 % precision) and maps a few more reads (99.82 % vs 99.41 %;
+  right locus 96.63 % vs 96.27 %).
+* **MAPQ.** Unspliced, Wave makes no wrong placement at MAPQ ≥ 20 on the short reads;
+  spliced it makes 80, almost all in chr21's segmental duplications, where a spliced
+  alignment to one copy can outscore the other copy's. HISAT2 makes 313, minimap2 5.
 
 ## 🌊 Wave 2.2: WFA against the banded DP
 
@@ -668,15 +964,29 @@ Notes on the wide comparison:
   Wave none). On polished ONT and HiFi Wave places the most. The threshold-free
   ranking ("placed before the first wrong placement") is the fairer comparison; there
   Wave leads on HiFi and Illumina and trails by 0.27–0.39 points on raw and polished ONT.
-* **RNA-seq: not a spliced aligner, not a quantifier.** Against a genome Wave puts
-  RNA-seq reads on the right locus as often as HISAT2, but cannot align across an
-  intron: a junction read keeps its longer exon piece. Use HISAT2 (or minimap2
-  `splice:sr`) for that. For transcript abundances Wave needs an EM step; with salmon's
-  alignment mode it matches salmon's own estimates, but salmon and kallisto alone are
-  2.5–5.6× faster.
+* **RNA-seq: spliced since 2.3, still not a quantifier.** Before 2.3 Wave could not
+  align across an intron; the RNA-seq genome rows of the 2.2 tables below describe that.
+  `--splice` does (see *Wave 2.3: splice-aware mapping*). For transcript abundances Wave
+  needs an EM step; with salmon's alignment mode it matches salmon's own estimates, but
+  salmon and kallisto alone are 2.5–5.6× faster.
+* **Splice mode: what was and was not tested.** All splice numbers come from simulated
+  reads (`bench/rna/sim_rna.py`, `sim_rna_long.py`) of GENCODE chr21 transcripts: known
+  junctions, uniform coverage, substitution-only short reads, uniform nanopore-like
+  errors without homopolymer bias, no novel isoforms, no pre-mRNA, no adapters or
+  poly(A) tails. Real libraries are harder for every tool. No annotation was given to
+  any aligner, and Wave has no option to take one yet (HISAT2's
+  `--known-splicesite-infile`, minimap2's `--junc-bed`). The junction database is
+  learnt from the run itself, so a junction seen only in reads that overhang it by a
+  few bases cannot be rescued, and on an exact tie between a known junction and an
+  unspliced end Wave prefers the junction. Splice mode runs on one node (not with
+  HydraMPP) and needs a writable temp directory (`--tmp-dir`) for the reads it
+  re-examines (≈ 70 MB per million 150 bp reads, deleted at exit). Long-read
+  `splice` mode was compared with minimap2 on one simulated error profile only.
 * **Short-read memory.** Mapping Illumina reads from a prebuilt chr21 index, bowtie2
-  (69 MB) and HISAT2 (70 MB) use slightly less memory than Wave (73 MB), whose floor is
-  its 62 MB index; Wave is 1.7× faster than HISAT2 and 11.6× faster than bowtie2 there.
+  (69 MB) and HISAT2 (70 MB) used slightly less memory than Wave 2.2 (73 MB), whose
+  floor was its 62 MB index; Wave is 1.7× faster than HISAT2 and 11.6× faster than
+  bowtie2 there. 2.3's bit-packed positions take 4.4 MB off that floor (not re-run for
+  the DNA tables).
 * **Ties between identical copies** are broken deterministically. Against the
   transcriptome Wave's primary lands on another gene for 3.5 % of reads (the others
   3.0 %), 99.9 % of them exact ties that an EM step resolves; for coverage in repeats a
@@ -713,7 +1023,7 @@ Notes on the wide comparison:
 @software{white_wave_2026,
   author  = {White III, Richard Allen},
   title   = {Wave: a minimizer-chained read mapper in pure Rust},
-  version = {2.2.0},
+  version = {2.3.0},
   year    = {2026},
   url     = {https://github.com/raw-lab/wave},
   note    = {RAW Lab, UNC Charlotte. Multi-node execution via HydraMPP (Figueroa \& White)},

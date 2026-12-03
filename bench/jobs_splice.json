@@ -1,0 +1,196 @@
+[
+ {
+  "id": "idx/wave23/genome",
+  "cmd": "/home/claude/wave/target/release/wave index -q -r rna/ref/chr21.fa -o rna/out/pb_g.wave23.wav2 -t 2",
+  "out": null,
+  "timeout": 1800
+ },
+ {
+  "id": "idx/hisat2/genome",
+  "cmd": "/home/claude/tools/cmpenv/bin/hisat2-build -p 2 rna/ref/chr21.fa rna/out/pb_g.ht2",
+  "out": null,
+  "timeout": 3600
+ },
+ {
+  "id": "idx/minimap2-splicesr/genome",
+  "cmd": "/home/claude/tools/cmpenv/bin/minimap2 -x splice:sr -t 2 -d rna/out/pb_g.mm2.splicesr.mmi rna/ref/chr21.fa",
+  "out": null,
+  "timeout": 1800
+ },
+ {
+  "id": "idx/minimap2-splice/genome",
+  "cmd": "/home/claude/tools/cmpenv/bin/minimap2 -x splice -t 2 -d rna/out/pb_g.mm2.splice.mmi rna/ref/chr21.fa",
+  "out": null,
+  "timeout": 1800
+ },
+ {
+  "id": "rna-sr/hisat2",
+  "cmd": "/home/claude/tools/cmpenv/bin/hisat2 -p 2 -x rna/out/pb_g.ht2 -U rna/data/reads.fq",
+  "out": "rna/out/spl_sr_hisat2.sam",
+  "timeout": 3600,
+  "evals": {
+   "genome": [
+    "/home/claude/bench/rna/eval_rna.py",
+    "genome",
+    "{out}",
+    "rna/data"
+   ],
+   "junctions": [
+    "/home/claude/bench/rna/eval_rna_long.py",
+    "{out}",
+    "rna/data"
+   ]
+  },
+  "post": "rm -f rna/out/spl_sr_hisat2.sam"
+ },
+ {
+  "id": "rna-sr/wave23-splice",
+  "cmd": "/home/claude/wave/target/release/wave align -q -x rna/out/pb_g.wave23.wav2 rna/data/reads.fq -p splice:sr -t 2",
+  "out": "rna/out/spl_sr_wave23-splice.sam",
+  "timeout": 3600,
+  "evals": {
+   "genome": [
+    "/home/claude/bench/rna/eval_rna.py",
+    "genome",
+    "{out}",
+    "rna/data"
+   ],
+   "junctions": [
+    "/home/claude/bench/rna/eval_rna_long.py",
+    "{out}",
+    "rna/data"
+   ]
+  },
+  "post": null
+ },
+ {
+  "id": "rna-sr/wave23-splice-1pass",
+  "cmd": "/home/claude/wave/target/release/wave align -q -x rna/out/pb_g.wave23.wav2 rna/data/reads.fq -p splice:sr -t 2 --single-pass",
+  "out": "rna/out/spl_sr_wave23-splice-1pass.sam",
+  "timeout": 3600,
+  "evals": {
+   "genome": [
+    "/home/claude/bench/rna/eval_rna.py",
+    "genome",
+    "{out}",
+    "rna/data"
+   ],
+   "junctions": [
+    "/home/claude/bench/rna/eval_rna_long.py",
+    "{out}",
+    "rna/data"
+   ]
+  },
+  "post": "rm -f rna/out/spl_sr_wave23-splice-1pass.sam"
+ },
+ {
+  "id": "rna-sr/wave23-unspliced",
+  "cmd": "/home/claude/wave/target/release/wave align -q -x rna/out/pb_g.wave23.wav2 rna/data/reads.fq -p sr -t 2",
+  "out": "rna/out/spl_sr_wave23-unspliced.sam",
+  "timeout": 3600,
+  "evals": {
+   "genome": [
+    "/home/claude/bench/rna/eval_rna.py",
+    "genome",
+    "{out}",
+    "rna/data"
+   ],
+   "junctions": [
+    "/home/claude/bench/rna/eval_rna_long.py",
+    "{out}",
+    "rna/data"
+   ]
+  },
+  "post": "rm -f rna/out/spl_sr_wave23-unspliced.sam"
+ },
+ {
+  "id": "rna-sr/minimap2",
+  "cmd": "/home/claude/tools/cmpenv/bin/minimap2 -ax splice:sr -t 2 rna/out/pb_g.mm2.splicesr.mmi rna/data/reads.fq",
+  "out": "rna/out/spl_sr_minimap2.sam",
+  "timeout": 3600,
+  "evals": {
+   "genome": [
+    "/home/claude/bench/rna/eval_rna.py",
+    "genome",
+    "{out}",
+    "rna/data"
+   ],
+   "junctions": [
+    "/home/claude/bench/rna/eval_rna_long.py",
+    "{out}",
+    "rna/data"
+   ]
+  },
+  "post": "rm -f rna/out/spl_sr_minimap2.sam"
+ },
+ {
+  "id": "rna-lr/wave23-splice",
+  "cmd": "/home/claude/wave/target/release/wave align -q -x rna/out/pb_g.wave23.wav2 rna/long/reads.fq -p splice -t 2",
+  "out": "rna/out/spl_lr_wave23-splice.sam",
+  "timeout": 3600,
+  "evals": {
+   "junctions": [
+    "/home/claude/bench/rna/eval_rna_long.py",
+    "{out}",
+    "rna/long"
+   ]
+  },
+  "post": null
+ },
+ {
+  "id": "rna-lr/wave23-unspliced",
+  "cmd": "/home/claude/wave/target/release/wave align -q -x rna/out/pb_g.wave23.wav2 rna/long/reads.fq -p ont -t 2",
+  "out": "rna/out/spl_lr_wave23-unspliced.sam",
+  "timeout": 3600,
+  "evals": {
+   "junctions": [
+    "/home/claude/bench/rna/eval_rna_long.py",
+    "{out}",
+    "rna/long"
+   ]
+  },
+  "post": "rm -f rna/out/spl_lr_wave23-unspliced.sam"
+ },
+ {
+  "id": "rna-lr/minimap2",
+  "cmd": "/home/claude/tools/cmpenv/bin/minimap2 -ax splice -t 2 rna/out/pb_g.mm2.splice.mmi rna/long/reads.fq",
+  "out": "rna/out/spl_lr_minimap2.sam",
+  "timeout": 3600,
+  "evals": {
+   "junctions": [
+    "/home/claude/bench/rna/eval_rna_long.py",
+    "{out}",
+    "rna/long"
+   ]
+  },
+  "post": "rm -f rna/out/spl_lr_minimap2.sam"
+ },
+ {
+  "id": "rna-lr/hisat2",
+  "cmd": "/home/claude/tools/cmpenv/bin/hisat2 -p 2 -x rna/out/pb_g.ht2 -U rna/long/reads.fq",
+  "out": "rna/out/spl_lr_hisat2.sam",
+  "timeout": 7200,
+  "evals": {
+   "junctions": [
+    "/home/claude/bench/rna/eval_rna_long.py",
+    "{out}",
+    "rna/long"
+   ]
+  },
+  "post": "rm -f rna/out/spl_lr_hisat2.sam"
+ },
+ {
+  "id": "rna-lr/hisat2-relaxed",
+  "cmd": "/home/claude/tools/cmpenv/bin/hisat2 -p 2 --score-min L,0,-1.0 -x rna/out/pb_g.ht2 -U rna/long/reads.fq",
+  "out": "rna/out/spl_lr_hisat2-relaxed.sam",
+  "timeout": 7200,
+  "evals": {
+   "junctions": [
+    "/home/claude/bench/rna/eval_rna_long.py",
+    "{out}",
+    "rna/long"
+   ]
+  },
+  "post": "rm -f rna/out/spl_lr_hisat2-relaxed.sam"
+ }
+]
