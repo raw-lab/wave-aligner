@@ -1,0 +1,10 @@
+key,reference_id,reference,reference_mb,mapper_id,mapper,outcome,wall_s,peak_ram_mb,index_disk_mb
+chr21/wave,chr21,GRCh38 chr21,46.7,wave,Wave 2.1,built,0.66,135,59
+chr21/bonefish,chr21,GRCh38 chr21,46.7,bonefish,bonefish 0.5.0,built,1.91,305,101
+chr21/mm2pure,chr21,GRCh38 chr21,46.7,mm2pure,minimap2-pure-rs 0.5.3,built,2.06,294,123
+s347/wave,s347,347 Mb scale set (chr21 + 300 Mb synthetic),346.7,wave,Wave 2.1,built,5.64,796,452
+s347/bonefish,s347,347 Mb scale set (chr21 + 300 Mb synthetic),346.7,bonefish,bonefish 0.5.0,built,5.93,1530,930
+s347/mm2pure,s347,347 Mb scale set (chr21 + 300 Mb synthetic),346.7,mm2pure,minimap2-pure-rs 0.5.3,built,8.7,1889,1107
+t2t/wave,t2t,T2T-CHM13-sized set (chr21 + synthetic),3117.3,wave,Wave 2.1,built,61.05,3808,3484
+t2t/bonefish,t2t,T2T-CHM13-sized set (chr21 + synthetic),3117.3,bonefish,bonefish 0.5.0,killed at memory limit,4.74,5944,
+t2t/mm2pure,t2t,T2T-CHM13-sized set (chr21 + synthetic),3117.3,mm2pure,minimap2-pure-rs 0.5.3,killed at memory limit,22.77,5939,

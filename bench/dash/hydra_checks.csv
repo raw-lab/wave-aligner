@@ -1,0 +1,4 @@
+run,mode,wall_s,sha256,identical
+plain,wave align (rayon only),1.44,f92b4dbf850f92ab,yes
+local,--hydra (local HydraMPP runtime),1.6,f92b4dbf850f92ab,yes
+host_client,--hydra-host + 1 --hydra-client over localhost TCP (incl. 10 s accept window),12.01,f92b4dbf850f92ab,yes

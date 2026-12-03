@@ -6,23 +6,10 @@ license.workspace = true
 authors.workspace = true
 repository.workspace = true
 rust-version.workspace = true
-description = "Core algorithms for Wave: info-rich seeding, HDC embedding, LSH-ANN, and wavefront alignment."
+description = "Core algorithms for Wave: compact minimizer index, chaining, anchor-guided alignment, MAPQ."
 
 [dependencies]
 rayon = { workspace = true }
-
-# Optional GPU backend (CUDA via cudarc, dynamic-loaded so it builds without a toolchain present).
-# default-features=false + no `dynamic-linking` => cudarc dlopen's the CUDA driver
-# at runtime, so this builds on machines without the CUDA toolkit installed.
-cudarc = { version = "0.11", optional = true, default-features = false, features = ["std", "driver", "nvrtc", "cuda-12040"] }
-
-[features]
-default = []
-# Enable the CUDA batch-Hamming backend. Requires an NVIDIA driver at runtime.
-cuda = ["dep:cudarc"]
-# Enable the HydraMPP distributed executor adapter. Requires the `hydra-mpp` crate
-# (raw-lab) to be available; see README. The trait-based CPU executor is always built.
-hydra = []
 
 [dev-dependencies]
 # (none — tests use only std + the crate itself)

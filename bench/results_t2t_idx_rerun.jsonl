@@ -1,0 +1,3 @@
+{"id": "t2t/idx/wave", "wall_s": 63.3, "peak_rss_mb": 3808.4, "exit": 0, "timed_out": false, "note": "standalone run of `wave index -r ref/t2tsize.fa -t 2` with the final 2.1 binary"}
+{"id": "t2t/idx/wave", "wall_s": 59.69, "peak_rss_mb": 3808.4, "exit": 0, "timed_out": false, "note": "standalone run of `wave index -r ref/t2tsize.fa -t 2` with the final 2.1 binary"}
+{"id": "t2t/idx/wave", "wall_s": 61.05, "peak_rss_mb": 3808.2, "exit": 0, "timed_out": false, "note": "standalone run of `wave index -r ref/t2tsize.fa -t 2` with the final 2.1 binary"}

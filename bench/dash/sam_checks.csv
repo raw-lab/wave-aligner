@@ -1,0 +1,19 @@
+key,mapper_id,mapper,read_set,read_set_label,records,checks,violations
+wave/ont_raw,wave,Wave 2.1,ont_raw,ONT raw,6132,11,0
+wave/ont_pol,wave,Wave 2.1,ont_pol,ONT polished,6000,11,0
+wave/hifi,wave,Wave 2.1,hifi,PacBio HiFi,2000,11,0
+wave/ill,wave,Wave 2.1,ill,"Illumina 2×150, as single-end",100000,11,0
+wave/real10k,wave,Wave 2.1,real10k,"Real ONT DG3e6, 10k subset",14115,11,0
+wave/real200mb,wave,Wave 2.1,real200mb,"Real ONT DG3e6, 200 MB subset",56599,11,0
+bonefish/ont_raw,bonefish,bonefish 0.5.0,ont_raw,ONT raw,7180,11,0
+bonefish/ont_pol,bonefish,bonefish 0.5.0,ont_pol,ONT polished,6928,11,0
+bonefish/hifi,bonefish,bonefish 0.5.0,hifi,PacBio HiFi,2292,11,0
+bonefish/ill,bonefish,bonefish 0.5.0,ill,"Illumina 2×150, as single-end",121342,11,0
+bonefish/real10k,bonefish,bonefish 0.5.0,real10k,"Real ONT DG3e6, 10k subset",21458,11,0
+bonefish/real200mb,bonefish,bonefish 0.5.0,real200mb,"Real ONT DG3e6, 200 MB subset",81369,11,0
+mm2pure/ont_raw,mm2pure,minimap2-pure-rs 0.5.3,ont_raw,ONT raw,7221,11,0
+mm2pure/ont_pol,mm2pure,minimap2-pure-rs 0.5.3,ont_pol,ONT polished,6978,11,0
+mm2pure/hifi,mm2pure,minimap2-pure-rs 0.5.3,hifi,PacBio HiFi,2292,11,0
+mm2pure/ill,mm2pure,minimap2-pure-rs 0.5.3,ill,"Illumina 2×150, as single-end",100000,11,0
+mm2pure/real10k,mm2pure,minimap2-pure-rs 0.5.3,real10k,"Real ONT DG3e6, 10k subset",25871,11,0
+mm2pure/real200mb,mm2pure,minimap2-pure-rs 0.5.3,real200mb,"Real ONT DG3e6, 200 MB subset",96719,11,0

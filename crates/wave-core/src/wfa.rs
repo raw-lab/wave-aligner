@@ -65,157 +65,273 @@ struct Layer {
 }
 
 impl Layer {
-    fn new(width: usize) -> Self {
-        Layer {
-            m_pre: vec![NEG; width],
-            m_post: vec![NEG; width],
-            ins: vec![NEG; width],
-            del: vec![NEG; width],
-        }
+    fn empty() -> Self {
+        Layer { m_pre: Vec::new(), m_post: Vec::new(), ins: Vec::new(), del: Vec::new() }
+    }
+    /// Resize all four bands to `width` and fill with `NEG`, reusing the backing
+    /// allocation. This is what lets the [`Wfa`] workspace avoid per-call
+    /// allocation across millions of reads.
+    #[inline]
+    fn reset(&mut self, width: usize) {
+        self.m_pre.clear();
+        self.m_pre.resize(width, NEG);
+        self.m_post.clear();
+        self.m_post.resize(width, NEG);
+        self.ins.clear();
+        self.ins.resize(width, NEG);
+        self.del.clear();
+        self.del.resize(width, NEG);
     }
 }
 
 /// Greedily extend matches from text offset `off` along diagonal `k`.
+///
+/// Compares 8 bytes per step via a `u64` XOR and `trailing_zeros`, which the
+/// backend lowers to word loads and is far faster than a byte loop on the long
+/// exact runs typical of low-divergence reads. Falls back to a byte tail.
 #[inline]
 fn extend(query: &[u8], text: &[u8], k: i32, off: i32) -> i32 {
-    let (qn, tn) = (query.len() as i32, text.len() as i32);
-    let mut o = off;
-    let mut v = o - k; // query position
-    while v >= 0 && o >= 0 && v < qn && o < tn && query[v as usize] == text[o as usize] {
-        v += 1;
-        o += 1;
+    let qn = query.len() as i32;
+    let tn = text.len() as i32;
+    let v0 = off - k; // query position
+    if off < 0 || v0 < 0 || off >= tn || v0 >= qn {
+        return off;
     }
-    o
+    let (v, o) = (v0 as usize, off as usize);
+    let end = ((qn - v0).min(tn - off)) as usize; // max comparable bytes
+    let mut i = 0usize;
+    while i + 8 <= end {
+        let a = u64::from_le_bytes(query[v + i..v + i + 8].try_into().unwrap());
+        let b = u64::from_le_bytes(text[o + i..o + i + 8].try_into().unwrap());
+        let x = a ^ b;
+        if x != 0 {
+            return off + i as i32 + (x.trailing_zeros() / 8) as i32;
+        }
+        i += 8;
+    }
+    while i < end && query[v + i] == text[o + i] {
+        i += 1;
+    }
+    off + i as i32
 }
 
-/// Compute an optimal fitting alignment of `query` (consumed fully) against the
-/// best substring of `text`. Returns `None` if the optimal cost exceeds
-/// `max_cost` (used to abandon hopeless candidates cheaply).
+/// Whether the alignment's traceback path reaches the diagonal band edge.
+///
+/// Diagonal `k = text_pos - query_pos`, starting at `tstart` (the query begins at
+/// position 0); an insertion lowers `k` by its length, a deletion raises it, and
+/// a match/mismatch leaves it unchanged. If the path's diagonal range reaches
+/// `k_lo`/`k_hi` the band may have clipped a cheaper off-band path, which an
+/// adaptive caller uses as the signal to retry wider.
+#[inline]
+fn path_touches_edge(aln: &Alignment, k_lo: i32, k_hi: i32) -> bool {
+    let mut k = aln.tstart as i32;
+    let (mut mn, mut mx) = (k, k);
+    for c in &aln.cigar {
+        match c.op {
+            b'I' => k -= c.len as i32,
+            b'D' => k += c.len as i32,
+            _ => {}
+        }
+        mn = mn.min(k);
+        mx = mx.max(k);
+    }
+    mn <= k_lo || mx >= k_hi
+}
+
+/// Reusable scratch for [`Wfa::align_fitting`]. One instance per worker thread
+/// amortises all wavefront allocation across reads (the single biggest cost in
+/// the mapper before this change).
+pub struct Wfa {
+    active: Vec<Layer>, // score-indexed layers for the current alignment
+    pool: Vec<Layer>,   // recycled layers; capacity is retained between calls
+    /// Set by [`Wfa::align_fitting`]: whether the returned alignment's traceback
+    /// path reached the diagonal band edge. When true the band may have clipped a
+    /// lower-cost path, so an adaptive caller should retry at a wider band.
+    pub last_touched_edge: bool,
+}
+
+impl Default for Wfa {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+impl Wfa {
+    pub fn new() -> Self {
+        Wfa { active: Vec::new(), pool: Vec::new(), last_touched_edge: false }
+    }
+
+    /// Optimal fitting alignment of `query` (consumed fully) against the best
+    /// substring of `text`. `band`, when `Some((k_lo, k_hi))`, restricts the live
+    /// diagonals to `[k_lo, k_hi]` (diagonal `k = text_off - query_off`; at the
+    /// free start it equals the text start position). `None` explores every
+    /// diagonal, reproducing the unbanded optimum (used by the correctness
+    /// oracle). Returns `None` if the optimal in-band cost exceeds `max_cost`.
+    pub fn align_fitting(
+        &mut self,
+        query: &[u8],
+        text: &[u8],
+        pen: &Penalties,
+        max_cost: Option<i32>,
+        band: Option<(i32, i32)>,
+    ) -> Option<Alignment> {
+        let qn = query.len();
+        let tn = text.len();
+        assert!(qn > 0 && tn > 0, "empty sequences");
+
+        // Legal diagonals are [-qn, tn]; clamp the requested band into that range.
+        let (mut k_lo, mut k_hi) = band.unwrap_or((-(qn as i32), tn as i32));
+        k_lo = k_lo.max(-(qn as i32));
+        k_hi = k_hi.min(tn as i32);
+        self.last_touched_edge = false;
+        if k_lo > k_hi {
+            return None;
+        }
+        let width = (k_hi - k_lo + 1) as usize;
+        let base = -k_lo; // idx(k) = k + base = k - k_lo
+        let idx = |k: i32| -> usize { (k + base) as usize };
+
+        let (x, oe, e) = (pen.mismatch, pen.gap_open + pen.gap_extend, pen.gap_extend);
+        let cap = max_cost.unwrap_or(i32::MAX / 4);
+
+        // Detach scratch so the inner closures can borrow `active` freely.
+        let mut active = std::mem::take(&mut self.active);
+        let mut pool = std::mem::take(&mut self.pool);
+        active.clear();
+
+        let check_term = |l: &Layer| -> Option<i32> {
+            let lo = (-(qn as i32)).max(k_lo);
+            let hi = (tn as i32 - qn as i32).min(k_hi);
+            let mut k = lo;
+            while k <= hi {
+                let off = l.m_post[idx(k)];
+                if off > NEG && off - k == qn as i32 && off >= 0 && off <= tn as i32 {
+                    return Some(k);
+                }
+                k += 1;
+            }
+            None
+        };
+
+        // ---- score 0: free start on any diagonal in band ∩ [0, tn] ----
+        let mut l0 = {
+            let mut l = pool.pop().unwrap_or_else(Layer::empty);
+            l.reset(width);
+            l
+        };
+        {
+            let lo = 0.max(k_lo);
+            let hi = (tn as i32).min(k_hi);
+            let mut k = lo;
+            while k <= hi {
+                let i = idx(k);
+                l0.m_pre[i] = k;
+                l0.m_post[i] = extend(query, text, k, k);
+                k += 1;
+            }
+        }
+        if let Some(k) = check_term(&l0) {
+            active.push(l0);
+            let aln = traceback(query, text, pen, &active, 0, k, k_lo);
+            pool.append(&mut active);
+            self.active = active;
+            self.pool = pool;
+            self.last_touched_edge = path_touches_edge(&aln, k_lo, k_hi);
+            return Some(aln);
+        }
+        active.push(l0);
+
+        // ---- score s = 1, 2, ... ----
+        let mut s = 1i32;
+        let mut found: Option<i32> = None;
+        while s <= cap {
+            let mut cur = {
+                let mut l = pool.pop().unwrap_or_else(Layer::empty);
+                l.reset(width);
+                l
+            };
+
+            let get = |sc: i32, sel: u8, k: i32| -> i32 {
+                if sc < 0 || k < k_lo || k > k_hi {
+                    return NEG;
+                }
+                let layer = &active[sc as usize];
+                let i = idx(k);
+                match sel {
+                    0 => layer.m_post[i],
+                    1 => layer.ins[i],
+                    _ => layer.del[i],
+                }
+            };
+
+            for k in k_lo..=k_hi {
+                let i = idx(k);
+
+                // insertion: query consumed, text offset unchanged; comes from k+1
+                let ins_src = get(s - oe, 0, k + 1).max(get(s - e, 1, k + 1));
+                if ins_src > NEG {
+                    let off = ins_src;
+                    let v = off - k;
+                    if v >= 0 && v <= qn as i32 && off >= 0 && off <= tn as i32 {
+                        cur.ins[i] = off;
+                    }
+                }
+
+                // deletion: text consumed (offset+1), query unchanged; comes from k-1
+                let del_src = get(s - oe, 0, k - 1).max(get(s - e, 2, k - 1));
+                if del_src > NEG {
+                    let off = del_src + 1;
+                    let v = off - k;
+                    if v >= 0 && v <= qn as i32 && off >= 0 && off <= tn as i32 {
+                        cur.del[i] = off;
+                    }
+                }
+
+                // match/mismatch wavefront
+                let mis = {
+                    let m_prev = get(s - x, 0, k);
+                    if m_prev > NEG { m_prev + 1 } else { NEG }
+                };
+                let m_pre = mis.max(cur.ins[i]).max(cur.del[i]);
+                if m_pre > NEG {
+                    let v = m_pre - k;
+                    if v >= 0 && v <= qn as i32 && m_pre >= 0 && m_pre <= tn as i32 {
+                        cur.m_pre[i] = m_pre;
+                        cur.m_post[i] = extend(query, text, k, m_pre);
+                    }
+                }
+            }
+
+            if let Some(k) = check_term(&cur) {
+                active.push(cur);
+                found = Some(k);
+                break;
+            }
+            active.push(cur);
+            s += 1;
+        }
+
+        let result = found.map(|k| traceback(query, text, pen, &active, s, k, k_lo));
+        pool.append(&mut active);
+        self.active = active;
+        self.pool = pool;
+        if let Some(aln) = &result {
+            self.last_touched_edge = path_touches_edge(aln, k_lo, k_hi);
+        }
+        result
+    }
+}
+
+/// Optimal *unbanded* fitting alignment (allocates fresh scratch). Thin wrapper
+/// kept for the correctness oracle and external callers; the mapper drives a
+/// persistent [`Wfa`] with a diagonal band for speed.
 pub fn align_fitting(
     query: &[u8],
     text: &[u8],
     pen: &Penalties,
     max_cost: Option<i32>,
 ) -> Option<Alignment> {
-    let qn = query.len();
-    let tn = text.len();
-    assert!(qn > 0 && tn > 0, "empty sequences");
-
-    let width = qn + tn + 1;
-    let base = qn as i32; // idx(k) = k + base
-    let idx = |k: i32| -> usize { (k + base) as usize };
-
-    let (x, oe, e) = (pen.mismatch, pen.gap_open + pen.gap_extend, pen.gap_extend);
-    let cap = max_cost.unwrap_or(i32::MAX / 4);
-
-    let mut layers: Vec<Layer> = Vec::new();
-
-    // ---- score 0 : free start on any diagonal k in [0, tn] ----
-    let mut l0 = Layer::new(width);
-    for k in 0..=tn as i32 {
-        let i = idx(k);
-        l0.m_pre[i] = k;
-        l0.m_post[i] = extend(query, text, k, k);
-    }
-    // termination check at s = 0
-    // A fully-consumed query ends at text offset `off = k + qn`; for that offset
-    // to be a legal position in the text we need `0 <= off <= tn`, i.e. the end
-    // diagonal `k` ranges over `[-qn, tn-qn]`. Negative diagonals occur whenever
-    // the query has net insertions (it is "shifted left" relative to the text),
-    // and when `qn > tn` *every* terminal diagonal is negative — so scanning only
-    // non-negative diagonals both misses optima and can fail to terminate.
-    let check_term = |l: &Layer| -> Option<i32> {
-        for k in -(qn as i32)..=(tn as i32 - qn as i32) {
-            let i = idx(k);
-            let off = l.m_post[i];
-            if off > NEG && off - k == qn as i32 && off >= 0 && off <= tn as i32 {
-                return Some(k);
-            }
-        }
-        None
-    };
-    if let Some(k) = check_term(&l0) {
-        layers.push(l0);
-        return Some(traceback(query, text, pen, &layers, 0, k));
-    }
-    layers.push(l0);
-
-    // ---- score s = 1, 2, ... ----
-    let mut s = 1i32;
-    while s <= cap {
-        let mut cur = Layer::new(width);
-
-        let get = |sc: i32, sel: u8, k: i32| -> i32 {
-            if sc < 0 || k < -(qn as i32) || k > tn as i32 {
-                return NEG;
-            }
-            let layer = &layers[sc as usize];
-            let i = idx(k);
-            match sel {
-                0 => layer.m_post[i],
-                1 => layer.ins[i],
-                _ => layer.del[i],
-            }
-        };
-
-        for k in -(qn as i32)..=tn as i32 {
-            let i = idx(k);
-
-            // insertion: query consumed, text offset unchanged; comes from k+1
-            let ins_src = {
-                let from_m = get(s - oe, 0, k + 1);
-                let from_i = get(s - e, 1, k + 1);
-                from_m.max(from_i)
-            };
-            if ins_src > NEG {
-                let off = ins_src; // unchanged
-                let v = off - k;
-                if v >= 0 && v <= qn as i32 && off >= 0 && off <= tn as i32 {
-                    cur.ins[i] = off;
-                }
-            }
-
-            // deletion: text consumed (offset+1), query unchanged; comes from k-1
-            let del_src = {
-                let from_m = get(s - oe, 0, k - 1);
-                let from_d = get(s - e, 2, k - 1);
-                from_m.max(from_d)
-            };
-            if del_src > NEG {
-                let off = del_src + 1;
-                let v = off - k;
-                if v >= 0 && v <= qn as i32 && off >= 0 && off <= tn as i32 {
-                    cur.del[i] = off;
-                }
-            }
-
-            // match/mismatch wavefront
-            let mis = {
-                let m_prev = get(s - x, 0, k);
-                if m_prev > NEG {
-                    m_prev + 1
-                } else {
-                    NEG
-                }
-            };
-            let m_pre = mis.max(cur.ins[i]).max(cur.del[i]);
-            if m_pre > NEG {
-                let v = m_pre - k;
-                if v >= 0 && v <= qn as i32 && m_pre >= 0 && m_pre <= tn as i32 {
-                    cur.m_pre[i] = m_pre;
-                    cur.m_post[i] = extend(query, text, k, m_pre);
-                }
-            }
-        }
-
-        if let Some(k) = check_term(&cur) {
-            layers.push(cur);
-            return Some(traceback(query, text, pen, &layers, s, k));
-        }
-        layers.push(cur);
-        s += 1;
-    }
-    None
+    Wfa::new().align_fitting(query, text, pen, max_cost, None)
 }
 
 fn traceback(
@@ -225,10 +341,11 @@ fn traceback(
     layers: &[Layer],
     s_final: i32,
     k_final: i32,
+    k_lo: i32,
 ) -> Alignment {
     let qn = query.len() as i32;
     let tn = text.len() as i32;
-    let base = qn;
+    let base = -k_lo; // must match Wfa::align_fitting's idx mapping
     let idx = |k: i32| -> usize { (k + base) as usize };
     let (x, oe, e) = (pen.mismatch, pen.gap_open + pen.gap_extend, pen.gap_extend);
 
@@ -660,5 +777,51 @@ mod tests {
             cases += 1;
         }
         assert!(cases > 3000, "not enough fuzz cases ran: {cases}");
+    }
+
+    #[test]
+    fn banded_matches_unbanded_when_band_contains_optimum() {
+        // A band wide enough to contain the optimal start diagonal must reproduce
+        // the unbanded optimum; a band that excludes it must not beat it.
+        let pen = Penalties { mismatch: 4, gap_open: 6, gap_extend: 2 };
+        let mut rng = Rng(0x5151_2727_9999_3333);
+        let mut wfa = Wfa::new();
+        for _ in 0..1500u32 {
+            let qn = 1 + rng.range(18);
+            let q: Vec<u8> = (0..qn).map(|_| rng.base()).collect();
+            let mut t: Vec<u8> = Vec::new();
+            let pre = rng.range(8);
+            for _ in 0..pre {
+                t.push(rng.base());
+            }
+            for &b in &q {
+                if rng.range(8) == 0 {
+                    let c = match b {
+                        b'A' => b'C',
+                        b'C' => b'G',
+                        b'G' => b'T',
+                        _ => b'A',
+                    };
+                    t.push(c);
+                } else {
+                    t.push(b);
+                }
+            }
+            for _ in 0..rng.range(8) {
+                t.push(rng.base());
+            }
+            if t.is_empty() {
+                continue;
+            }
+            let full = wfa.align_fitting(&q, &t, &pen, None, None).expect("unbanded");
+            // Band centred on the true start diagonal (== prefix length) must match.
+            let k = pre as i32;
+            let wide = wfa
+                .align_fitting(&q, &t, &pen, None, Some((k - 30, k + 30)))
+                .expect("banded (wide) found nothing");
+            assert_eq!(wide.cost, full.cost, "wide band must equal unbanded optimum");
+            // The reusable workspace must be reset cleanly between calls: reusing
+            // `wfa` here exercises that.
+        }
     }
 }

@@ -1,0 +1,2 @@
+{"id": "t2t/idx/wave", "wall_s": 43.12, "peak_rss_mb": 3808, "exit": 0, "note": "standalone rerun of `wave index -r ref/t2tsize.fa -t 2` with the final 2.1 binary"}
+{"id": "t2t/idx/wave", "wall_s": 46.1, "peak_rss_mb": 3809, "exit": 0, "note": "standalone rerun of `wave index -r ref/t2tsize.fa -t 2` with the final 2.1 binary"}

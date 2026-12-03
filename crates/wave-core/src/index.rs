@@ -1,23 +1,22 @@
-//! Reference index: tile every contig into overlapping windows, embed each
-//! window's informative seeds into an HDC hypervector, and build an LSH index
-//! over those hypervectors. The same windowing is applied to reads at query
-//! time, so a read tile and the reference window it came from map to nearby
-//! hypervectors and collide in the LSH tables.
+//! Reference index: extract canonical **(w, k) minimizers** from every contig
+//! and store them in a compact flat hash index. The same minimizers are computed
+//! from reads at query time, so exact seeds line up at base resolution and are
+//! robust to clustered errors and foreign (chimeric/adapter) sequence.
 //!
 //! Genome, metagenome, metatranscriptome and pangenome references are all just
 //! multi-FASTA inputs here — each record becomes one or more contigs and is
-//! tiled identically; nothing in the index is organism-specific.
+//! seeded identically; nothing in the index is organism-specific.
 //!
 //! The whole structure persists to a `.wavx` file as plain little-endian bytes
-//! (no `serde`): params, contig table, concatenated sequence, per-window loci,
-//! and the serialised ANN block.
+//! (no `serde`): params, contig table, concatenated sequence, and the minimizer
+//! index.
 
-use crate::ann::{AnnIndex, AnnParams};
-use crate::hdc::Embedder;
-use crate::seed::{select_seeds, SeedParams};
+use crate::ann::AnnParams;
+use crate::minimizer::{minimizers, MinIndex, Minimizer, MinimizerParams};
+use crate::seed::SeedParams;
 
 const MAGIC: &[u8; 4] = b"WAVX";
-const VERSION: u32 = 1;
+const VERSION: u32 = 3;
 
 /// Index construction parameters.
 #[derive(Clone, Copy, Debug)]
@@ -31,6 +30,8 @@ pub struct IndexParams {
     pub ann: AnnParams,
     /// HDC projection seed.
     pub embed_seed: u64,
+    /// Minimizer seeding parameters (the seeding actually used by the aligner).
+    pub minimizer: MinimizerParams,
 }
 
 impl Default for IndexParams {
@@ -41,6 +42,7 @@ impl Default for IndexParams {
             seed: SeedParams::default(),
             ann: AnnParams::default(),
             embed_seed: 0xA11C_E5_DA7A_5EED,
+            minimizer: MinimizerParams::default(),
         }
     }
 }
@@ -57,15 +59,80 @@ pub struct RefContig {
 /// A built reference index.
 pub struct WaveIndex {
     pub params: IndexParams,
-    /// Concatenated uppercased reference bases of every contig.
-    pub seq: Vec<u8>,
+    /// Reference bases packed 2 bits each (4 bases/byte, A=0 C=1 G=2 T=3). Any
+    /// non-ACGT byte is stored as code 0 here and recorded in `exceptions`, so
+    /// unpack restores it exactly. Quarters the resident reference (10→2.5 MB per
+    /// 10 Mb, ~750 MB on a 3 Gb genome) with no effect on seeding or alignment.
+    packed: Vec<u8>,
+    /// Total unpacked reference length (bases).
+    seq_len: usize,
+    /// Sorted, non-overlapping non-ACGT runs `(start, end, byte)` (global coords).
+    exceptions: Vec<(u32, u32, u8)>,
     pub contigs: Vec<RefContig>,
-    /// Per-window contig id.
-    pub win_contig: Vec<u32>,
-    /// Per-window start offset *within its contig*.
-    pub win_start: Vec<u32>,
-    pub ann: AnnIndex,
-    pub embedder: Embedder,
+    /// Canonical minimizer index over the reference (the seeding structure).
+    pub minimizers: MinIndex,
+}
+
+const BASES: [u8; 4] = [b'A', b'C', b'G', b'T'];
+
+#[inline]
+fn base_code(b: u8) -> Option<u8> {
+    match b {
+        b'A' => Some(0),
+        b'C' => Some(1),
+        b'G' => Some(2),
+        b'T' => Some(3),
+        _ => None,
+    }
+}
+
+/// Pack ASCII bases into 2-bit codes; non-ACGT become code 0 and are recorded as
+/// maximal `(start,end,byte)` runs (so `N`-runs cost one entry, not one per base).
+fn pack_seq(seq: &[u8]) -> (Vec<u8>, Vec<(u32, u32, u8)>) {
+    let mut packed = vec![0u8; seq.len().div_ceil(4)];
+    let mut exc: Vec<(u32, u32, u8)> = Vec::new();
+    let mut i = 0usize;
+    while i < seq.len() {
+        let b = seq[i];
+        match base_code(b) {
+            Some(code) => {
+                packed[i >> 2] |= code << ((i & 3) << 1);
+                i += 1;
+            }
+            None => {
+                let start = i;
+                while i < seq.len() && seq[i] == b {
+                    i += 1;
+                }
+                exc.push((start as u32, i as u32, b));
+            }
+        }
+    }
+    (packed, exc)
+}
+
+/// Unpack global bases `[g0, g1)` into `buf`, restoring non-ACGT exceptions.
+fn unpack_into(packed: &[u8], exc: &[(u32, u32, u8)], g0: usize, g1: usize, buf: &mut Vec<u8>) {
+    buf.clear();
+    buf.reserve(g1 - g0);
+    for i in g0..g1 {
+        let code = (packed[i >> 2] >> ((i & 3) << 1)) & 3;
+        buf.push(BASES[code as usize]);
+    }
+    // Patch any exception runs overlapping the region (exc is sorted by start).
+    let mut j = exc.partition_point(|&(_, e, _)| (e as usize) <= g0);
+    while j < exc.len() {
+        let (xs, xe, byte) = exc[j];
+        if xs as usize >= g1 {
+            break;
+        }
+        let a = (xs as usize).max(g0);
+        let b = (xe as usize).min(g1);
+        for p in a..b {
+            buf[p - g0] = byte;
+        }
+        j += 1;
+    }
 }
 
 /// Window start offsets covering `[0, len)` with the given window/step, always
@@ -104,49 +171,40 @@ impl WaveIndex {
             contigs.push(RefContig { name, len, offset });
         }
 
-        let embedder = Embedder::new(params.ann.dim, params.embed_seed);
-        let mut win_contig: Vec<u32> = Vec::new();
-        let mut win_start: Vec<u32> = Vec::new();
-        let mut vecs = Vec::new();
-        let mut acc = Vec::new();
-
+        let mut entries: Vec<(u32, Minimizer)> = Vec::new();
+        let mp = params.minimizer;
         for (cid, c) in contigs.iter().enumerate() {
             let cseq = &seq[c.offset..c.offset + c.len];
-            for ws in window_starts(c.len, params.window, params.step) {
-                let we = (ws + params.window).min(c.len);
-                let seeds = select_seeds(&cseq[ws..we], &params.seed);
-                // Windows with no informative seeds still get an (all-zero-ish)
-                // vector so window ids stay dense and aligned with metadata;
-                // they simply won't be good ANN matches.
-                let codes: Vec<u64> = seeds.iter().map(|s| s.canon).collect();
-                let mut hv = crate::hdc::HyperVec::zeros(params.ann.dim);
-                embedder.embed_into(&codes, &mut acc, &mut hv);
-                vecs.push(hv);
-                win_contig.push(cid as u32);
-                win_start.push(ws as u32);
+            for m in minimizers(cseq, mp.k, mp.w) {
+                entries.push((cid as u32, m));
             }
         }
-
-        let ann = AnnIndex::build(params.ann, &vecs);
-        WaveIndex { params, seq, contigs, win_contig, win_start, ann, embedder }
+        let minimizers = MinIndex::build(mp, entries);
+        // Minimizers are extracted from the raw bases; only now pack the copy we
+        // keep resident so the aligner reads a quarter-size reference.
+        let seq_len = seq.len();
+        let (packed, exceptions) = pack_seq(&seq);
+        WaveIndex { params, packed, seq_len, exceptions, contigs, minimizers }
     }
 
     #[inline]
-    pub fn n_windows(&self) -> usize {
-        self.win_contig.len()
+    pub fn n_minimizers(&self) -> usize {
+        self.minimizers.n_positions()
     }
 
-    /// `(contig_id, start_within_contig)` for window `id`.
+    /// Unpack contig-local bases `[start, end)` of contig `cid` into `buf`.
     #[inline]
-    pub fn window_locus(&self, id: usize) -> (usize, usize) {
-        (self.win_contig[id] as usize, self.win_start[id] as usize)
-    }
-
-    /// Bases of contig `cid`.
-    #[inline]
-    pub fn contig_seq(&self, cid: usize) -> &[u8] {
+    pub fn contig_region(&self, cid: usize, start: usize, end: usize, buf: &mut Vec<u8>) {
         let c = &self.contigs[cid];
-        &self.seq[c.offset..c.offset + c.len]
+        unpack_into(&self.packed, &self.exceptions, c.offset + start, c.offset + end, buf);
+    }
+
+    /// Full unpacked reference (all contigs concatenated). Allocates; used by
+    /// tests and any caller needing the whole sequence at once.
+    pub fn full_seq(&self) -> Vec<u8> {
+        let mut v = Vec::new();
+        unpack_into(&self.packed, &self.exceptions, 0, self.seq_len, &mut v);
+        v
     }
 
     // ---- serialization ----------------------------------------------------
@@ -170,97 +228,96 @@ impl WaveIndex {
             b.extend_from_slice(&(c.offset as u64).to_le_bytes());
         }
 
-        b.extend_from_slice(&(self.seq.len() as u64).to_le_bytes());
-        b.extend_from_slice(&self.seq);
-
-        b.extend_from_slice(&(self.win_contig.len() as u64).to_le_bytes());
-        for &w in &self.win_contig {
-            b.extend_from_slice(&w.to_le_bytes());
+        b.extend_from_slice(&(self.seq_len as u64).to_le_bytes());
+        b.extend_from_slice(&(self.packed.len() as u64).to_le_bytes());
+        b.extend_from_slice(&self.packed);
+        b.extend_from_slice(&(self.exceptions.len() as u64).to_le_bytes());
+        for &(s, e, byte) in &self.exceptions {
+            b.extend_from_slice(&s.to_le_bytes());
+            b.extend_from_slice(&e.to_le_bytes());
+            b.push(byte);
         }
-        for &w in &self.win_start {
-            b.extend_from_slice(&w.to_le_bytes());
-        }
 
-        self.ann.write_into(&mut b);
+        b.extend_from_slice(&(self.params.minimizer.k as u64).to_le_bytes());
+        b.extend_from_slice(&(self.params.minimizer.w as u64).to_le_bytes());
+        self.minimizers.write_into(&mut b);
         b
     }
 
     pub fn from_bytes(bytes: &[u8]) -> std::io::Result<Self> {
-        use std::io::{Error, ErrorKind};
+        Self::from_reader(&mut std::io::Cursor::new(bytes))
+    }
+
+    /// Stream the index from a reader. Only the final structures are allocated —
+    /// the serialized bytes are consumed incrementally, so peak resident memory is
+    /// the index itself rather than the index *plus* a whole-file buffer. `load`
+    /// wraps this in a `BufReader` to amortise the syscalls.
+    pub fn from_reader<R: std::io::Read>(r: &mut R) -> std::io::Result<Self> {
+        use std::io::{Error, ErrorKind, Read};
+        fn rd_u64<R: Read>(r: &mut R) -> std::io::Result<u64> {
+            let mut b = [0u8; 8];
+            r.read_exact(&mut b)?;
+            Ok(u64::from_le_bytes(b))
+        }
+        fn rd_u32<R: Read>(r: &mut R) -> std::io::Result<u32> {
+            let mut b = [0u8; 4];
+            r.read_exact(&mut b)?;
+            Ok(u32::from_le_bytes(b))
+        }
         let err = || Error::new(ErrorKind::InvalidData, "corrupt .wavx");
-        if bytes.len() < 8 || &bytes[..4] != MAGIC {
+        let mut magic = [0u8; 4];
+        r.read_exact(&mut magic)?;
+        if &magic != MAGIC {
             return Err(err());
         }
-        let ver = u32::from_le_bytes(bytes[4..8].try_into().unwrap());
-        if ver != VERSION {
+        if rd_u32(r)? != VERSION {
             return Err(Error::new(ErrorKind::InvalidData, "unsupported .wavx version"));
         }
-        let mut o = 8;
-        let rd_u64 = |o: &mut usize| -> std::io::Result<u64> {
-            if *o + 8 > bytes.len() {
-                return Err(Error::new(ErrorKind::InvalidData, "truncated"));
-            }
-            let v = u64::from_le_bytes(bytes[*o..*o + 8].try_into().unwrap());
-            *o += 8;
-            Ok(v)
-        };
-        let window = rd_u64(&mut o)? as usize;
-        let step = rd_u64(&mut o)? as usize;
-        let k = rd_u64(&mut o)? as usize;
-        let s = rd_u64(&mut o)? as usize;
-        if o + 4 > bytes.len() {
-            return Err(err());
-        }
-        let entropy_min = f32::from_le_bytes(bytes[o..o + 4].try_into().unwrap());
-        o += 4;
-        let embed_seed = rd_u64(&mut o)?;
+        let window = rd_u64(r)? as usize;
+        let step = rd_u64(r)? as usize;
+        let k = rd_u64(r)? as usize;
+        let s = rd_u64(r)? as usize;
+        let entropy_min = f32::from_bits(rd_u32(r)?);
+        let embed_seed = rd_u64(r)?;
 
-        let ncontig = rd_u64(&mut o)? as usize;
+        let ncontig = rd_u64(r)? as usize;
         let mut contigs = Vec::with_capacity(ncontig);
         for _ in 0..ncontig {
-            let nl = rd_u64(&mut o)? as usize;
-            if o + nl > bytes.len() {
-                return Err(err());
-            }
-            let name = String::from_utf8_lossy(&bytes[o..o + nl]).into_owned();
-            o += nl;
-            let len = rd_u64(&mut o)? as usize;
-            let offset = rd_u64(&mut o)? as usize;
+            let nl = rd_u64(r)? as usize;
+            let mut nbuf = vec![0u8; nl];
+            r.read_exact(&mut nbuf)?;
+            let name = String::from_utf8_lossy(&nbuf).into_owned();
+            let len = rd_u64(r)? as usize;
+            let offset = rd_u64(r)? as usize;
             contigs.push(RefContig { name, len, offset });
         }
 
-        let seqlen = rd_u64(&mut o)? as usize;
-        if o + seqlen > bytes.len() {
-            return Err(err());
-        }
-        let seq = bytes[o..o + seqlen].to_vec();
-        o += seqlen;
-
-        let nwin = rd_u64(&mut o)? as usize;
-        if o + nwin * 8 > bytes.len() {
-            return Err(err());
-        }
-        let mut win_contig = Vec::with_capacity(nwin);
-        for _ in 0..nwin {
-            win_contig.push(u32::from_le_bytes(bytes[o..o + 4].try_into().unwrap()));
-            o += 4;
-        }
-        let mut win_start = Vec::with_capacity(nwin);
-        for _ in 0..nwin {
-            win_start.push(u32::from_le_bytes(bytes[o..o + 4].try_into().unwrap()));
-            o += 4;
+        let seq_len = rd_u64(r)? as usize;
+        let plen = rd_u64(r)? as usize;
+        let mut packed = vec![0u8; plen];
+        r.read_exact(&mut packed)?;
+        let nexc = rd_u64(r)? as usize;
+        let mut exceptions = Vec::with_capacity(nexc);
+        for _ in 0..nexc {
+            let s = rd_u32(r)?;
+            let e = rd_u32(r)?;
+            let mut bb = [0u8; 1];
+            r.read_exact(&mut bb)?;
+            exceptions.push((s, e, bb[0]));
         }
 
-        let (ann, _consumed) = AnnIndex::read_from(&bytes[o..])?;
+        let _mk = rd_u64(r)? as usize;
+        let _mw = rd_u64(r)? as usize;
+        let minimizers = MinIndex::read_from(r)?;
         let params = IndexParams {
             window,
             step,
             seed: SeedParams { k, s, entropy_min },
-            ann: ann.params,
+            ann: AnnParams::default(),
             embed_seed,
+            minimizer: MinimizerParams { k: minimizers.params.k, w: minimizers.params.w },
         };
-        let embedder = Embedder::new(params.ann.dim, params.embed_seed);
-        Ok(WaveIndex { params, seq, contigs, win_contig, win_start, ann, embedder })
+        Ok(WaveIndex { params, packed, seq_len, exceptions, contigs, minimizers })
     }
 
     pub fn save(&self, path: &str) -> std::io::Result<()> {
@@ -268,8 +325,9 @@ impl WaveIndex {
     }
 
     pub fn load(path: &str) -> std::io::Result<Self> {
-        let bytes = std::fs::read(path)?;
-        Self::from_bytes(&bytes)
+        let f = std::fs::File::open(path)?;
+        let mut r = std::io::BufReader::with_capacity(1 << 20, f);
+        Self::from_reader(&mut r)
     }
 }
 
@@ -304,16 +362,41 @@ mod tests {
             ("plasmid".to_string(), synth(400, 99)),
         ];
         let idx = WaveIndex::build(recs, IndexParams::default());
-        assert!(idx.n_windows() > 0);
+        assert!(idx.n_minimizers() > 0);
         let bytes = idx.to_bytes();
         let idx2 = WaveIndex::from_bytes(&bytes).unwrap();
         assert_eq!(idx2.contigs.len(), 2);
         assert_eq!(idx2.contigs[0].name, "chr1");
-        assert_eq!(idx2.n_windows(), idx.n_windows());
-        assert_eq!(idx2.seq, idx.seq);
+        assert_eq!(idx2.n_minimizers(), idx.n_minimizers());
+        assert_eq!(idx2.minimizers.len(), idx.minimizers.len());
+        assert_eq!(idx2.full_seq(), idx.full_seq());
 
-        // A query vector returns identical ANN results before/after round-trip.
-        let q = idx.embedder.embed(&[123u64, 456, 789]);
-        assert_eq!(idx.ann.query(&q, 5), idx2.ann.query(&q, 5));
+        // A reference minimizer is found at the same locus after round-trip.
+        let full = idx.full_seq();
+        let mins = crate::minimizer::minimizers(&full[..1000], idx.params.minimizer.k, idx.params.minimizer.w);
+        let h = mins[0].hash;
+        assert_eq!(idx.minimizers.get(h), idx2.minimizers.get(h));
+    }
+
+    #[test]
+    fn packing_round_trips_with_n_runs() {
+        // Reference containing N-runs and lowercase (uppercased on build) to ensure
+        // 2-bit packing + exception restoration reproduces the bases exactly.
+        let r = b"ACGTNNNNACGTacgtNNTTTTGGGGnNnACGT".to_vec();
+        let idx = WaveIndex::build(
+            vec![("c".to_string(), r.clone())],
+            IndexParams::default(),
+        );
+        let mut up = r.clone();
+        up.make_ascii_uppercase();
+        assert_eq!(idx.full_seq(), up);
+        // Region unpack matches the corresponding slice for every window.
+        let mut buf = Vec::new();
+        for s in 0..up.len() {
+            for e in s..=up.len() {
+                idx.contig_region(0, s, e, &mut buf);
+                assert_eq!(&buf[..], &up[s..e], "region [{s},{e})");
+            }
+        }
     }
 }

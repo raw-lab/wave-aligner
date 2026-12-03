@@ -1,0 +1,13 @@
+key,reference_id,reference,mapper_id,mapper,index,setting,outcome,wall_s,peak_ram_mb,mapq20_pct
+s347/wave/built on the fly/default,s347,347 Mb,wave,Wave 2.1,built on the fly,default,completed,6.74,723,
+s347/wave/prebuilt/default,s347,347 Mb,wave,Wave 2.1,prebuilt,default,completed,2.51,475,
+s347/bonefish/built on the fly/default,s347,347 Mb,bonefish,bonefish 0.5.0,built on the fly,default,completed,8.43,1700,
+s347/bonefish/prebuilt/default,s347,347 Mb,bonefish,bonefish 0.5.0,prebuilt,default,completed,6.12,1438,
+s347/mm2pure/built on the fly/default,s347,347 Mb,mm2pure,minimap2-pure-rs 0.5.3,built on the fly,default,completed,24.33,2452,
+s347/mm2pure/prebuilt/default,s347,347 Mb,mm2pure,minimap2-pure-rs 0.5.3,prebuilt,default,completed,19.1,1944,
+t2t/wave/built on the fly/default,t2t,3.12 Gb,wave,Wave 2.1,built on the fly,default,completed,48.71,3808,3.93
+t2t/wave/prebuilt/default,t2t,3.12 Gb,wave,Wave 2.1,prebuilt,default,completed,6.79,3512,3.93
+t2t/bonefish/prebuilt/default,t2t,3.12 Gb,bonefish,bonefish 0.5.0,prebuilt,default,index build killed at memory limit,,,
+t2t/bonefish/built on the fly/-I 600M split index,t2t,3.12 Gb,bonefish,bonefish 0.5.0,built on the fly,-I 600M split index,completed,49.66,4024,5.65
+t2t/mm2pure/prebuilt/default,t2t,3.12 Gb,mm2pure,minimap2-pure-rs 0.5.3,prebuilt,default,index build killed at memory limit,,,
+t2t/mm2pure/built on the fly/-I 600M split index,t2t,3.12 Gb,mm2pure,minimap2-pure-rs 0.5.3,built on the fly,-I 600M split index,completed,89.65,5726,4.76

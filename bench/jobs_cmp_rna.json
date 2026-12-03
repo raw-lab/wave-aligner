@@ -1,0 +1,400 @@
+[
+ {
+  "id": "rna/idx/salmon/tx",
+  "pre": "rm -rf rna/out/tx_salmon2",
+  "cmd": "/home/claude/tools/cmpenv/bin/salmon index -t rna/data/tx.fa -i rna/out/tx_salmon2 -k 31 -p 2",
+  "out": null,
+  "timeout": 1800
+ },
+ {
+  "id": "rna/idx/salmon1/tx",
+  "pre": "rm -rf rna/out/tx_salmon1",
+  "cmd": "/home/claude/tools/salmon1/bin/salmon index -t rna/data/tx.fa -i rna/out/tx_salmon1 -k 31 -p 2",
+  "out": null,
+  "timeout": 1800
+ },
+ {
+  "id": "rna/idx/kallisto/tx",
+  "cmd": "/home/claude/tools/cmpenv/bin/kallisto index -t 2 -i rna/out/tx.kallisto.idx rna/data/tx.fa",
+  "out": null,
+  "timeout": 1800
+ },
+ {
+  "id": "rna/idx/wave/tx",
+  "cmd": "/home/claude/wave/target/release/wave index -q -r rna/data/tx.fa -o rna/out/tx.wav2 -t 2",
+  "out": null,
+  "timeout": 1800
+ },
+ {
+  "id": "rna/idx/bowtie2/tx",
+  "cmd": "/home/claude/tools/cmpenv/bin/bowtie2-build --threads 2 rna/data/tx.fa rna/out/tx.bt2",
+  "out": null,
+  "timeout": 1800
+ },
+ {
+  "id": "rna/idx/bwa/tx",
+  "cmd": "/home/claude/tools/cmpenv/bin/bwa index -p rna/out/tx.bwa rna/data/tx.fa",
+  "out": null,
+  "timeout": 1800
+ },
+ {
+  "id": "rna/idx/minimap2/tx",
+  "cmd": "/home/claude/tools/cmpenv/bin/minimap2 -x sr -t 2 -d rna/out/tx.mm2.sr.mmi rna/data/tx.fa",
+  "out": null,
+  "timeout": 1800
+ },
+ {
+  "id": "rna/idx/mm2pure/tx",
+  "cmd": "/home/claude/tools/mm2pure/bin/minimap2-pure-rs -x sr -t 2 -d rna/out/tx.mmp.sr.mmi rna/data/tx.fa",
+  "out": null,
+  "timeout": 1800
+ },
+ {
+  "id": "rna/quant/salmon",
+  "pre": "rm -rf rna/out/q_salmon2",
+  "cmd": "/home/claude/tools/cmpenv/bin/salmon quant -i rna/out/tx_salmon2 -l A -r rna/data/reads.fq -p 2 -o rna/out/q_salmon2",
+  "out": null,
+  "timeout": 3600,
+  "eval": [
+   "/home/claude/bench/rna/eval_rna.py",
+   "quant",
+   "rna/out/q_salmon2/quant.sf",
+   "salmon",
+   "rna/data"
+  ]
+ },
+ {
+  "id": "rna/quant/salmon1",
+  "pre": "rm -rf rna/out/q_salmon1",
+  "cmd": "/home/claude/tools/salmon1/bin/salmon quant -i rna/out/tx_salmon1 -l A -r rna/data/reads.fq -p 2 -o rna/out/q_salmon1",
+  "out": null,
+  "timeout": 3600,
+  "eval": [
+   "/home/claude/bench/rna/eval_rna.py",
+   "quant",
+   "rna/out/q_salmon1/quant.sf",
+   "salmon",
+   "rna/data"
+  ]
+ },
+ {
+  "id": "rna/quant/kallisto",
+  "pre": "rm -rf rna/out/q_kallisto",
+  "cmd": "/home/claude/tools/cmpenv/bin/kallisto quant -i rna/out/tx.kallisto.idx --single -l 250 -s 25 -t 2 -o rna/out/q_kallisto rna/data/reads.fq",
+  "out": null,
+  "timeout": 3600,
+  "eval": [
+   "/home/claude/bench/rna/eval_rna.py",
+   "quant",
+   "rna/out/q_kallisto/abundance.tsv",
+   "kallisto",
+   "rna/data"
+  ]
+ },
+ {
+  "id": "rna/txmap/wave",
+  "cmd": "/home/claude/wave/target/release/wave align -q -x rna/out/tx.wav2 rna/data/reads.fq -p sr -N 100 -t 2",
+  "out": "rna/out/tx_wave.sam",
+  "timeout": 3600,
+  "evals": {
+   "txmap": [
+    "/home/claude/bench/rna/eval_rna.py",
+    "txmap",
+    "{out}",
+    "rna/data"
+   ],
+   "primary_counts": [
+    "/home/claude/bench/rna/eval_rna.py",
+    "quant",
+    "{out}",
+    "samcount",
+    "rna/data"
+   ]
+  }
+ },
+ {
+  "id": "rna/txquant/wave+salmon",
+  "pre": "rm -rf rna/out/qa_wave",
+  "cmd": "/home/claude/tools/cmpenv/bin/salmon quant -t rna/data/tx.fa -l A -a rna/out/tx_wave.sam -p 2 -o rna/out/qa_wave",
+  "out": null,
+  "timeout": 3600,
+  "eval": [
+   "/home/claude/bench/rna/eval_rna.py",
+   "quant",
+   "rna/out/qa_wave/quant.sf",
+   "salmon",
+   "rna/data"
+  ],
+  "post": "rm -f rna/out/tx_wave.sam"
+ },
+ {
+  "id": "rna/txmap/bowtie2",
+  "cmd": "/home/claude/tools/cmpenv/bin/bowtie2 -p 2 -k 100 -x rna/out/tx.bt2 -U rna/data/reads.fq",
+  "out": "rna/out/tx_bowtie2.sam",
+  "timeout": 3600,
+  "evals": {
+   "txmap": [
+    "/home/claude/bench/rna/eval_rna.py",
+    "txmap",
+    "{out}",
+    "rna/data"
+   ],
+   "primary_counts": [
+    "/home/claude/bench/rna/eval_rna.py",
+    "quant",
+    "{out}",
+    "samcount",
+    "rna/data"
+   ]
+  }
+ },
+ {
+  "id": "rna/txquant/bowtie2+salmon",
+  "pre": "rm -rf rna/out/qa_bowtie2",
+  "cmd": "/home/claude/tools/cmpenv/bin/salmon quant -t rna/data/tx.fa -l A -a rna/out/tx_bowtie2.sam -p 2 -o rna/out/qa_bowtie2",
+  "out": null,
+  "timeout": 3600,
+  "eval": [
+   "/home/claude/bench/rna/eval_rna.py",
+   "quant",
+   "rna/out/qa_bowtie2/quant.sf",
+   "salmon",
+   "rna/data"
+  ],
+  "post": "rm -f rna/out/tx_bowtie2.sam"
+ },
+ {
+  "id": "rna/txmap/bwa",
+  "cmd": "/home/claude/tools/cmpenv/bin/bwa mem -t 2 -a rna/out/tx.bwa rna/data/reads.fq",
+  "out": "rna/out/tx_bwa.sam",
+  "timeout": 3600,
+  "evals": {
+   "txmap": [
+    "/home/claude/bench/rna/eval_rna.py",
+    "txmap",
+    "{out}",
+    "rna/data"
+   ],
+   "primary_counts": [
+    "/home/claude/bench/rna/eval_rna.py",
+    "quant",
+    "{out}",
+    "samcount",
+    "rna/data"
+   ]
+  }
+ },
+ {
+  "id": "rna/txquant/bwa+salmon",
+  "pre": "rm -rf rna/out/qa_bwa",
+  "cmd": "/home/claude/tools/cmpenv/bin/salmon quant -t rna/data/tx.fa -l A -a rna/out/tx_bwa.sam -p 2 -o rna/out/qa_bwa",
+  "out": null,
+  "timeout": 3600,
+  "eval": [
+   "/home/claude/bench/rna/eval_rna.py",
+   "quant",
+   "rna/out/qa_bwa/quant.sf",
+   "salmon",
+   "rna/data"
+  ],
+  "post": "rm -f rna/out/tx_bwa.sam"
+ },
+ {
+  "id": "rna/txmap/minimap2",
+  "cmd": "/home/claude/tools/cmpenv/bin/minimap2 -ax sr --secondary=yes -N 100 -t 2 rna/out/tx.mm2.sr.mmi rna/data/reads.fq",
+  "out": "rna/out/tx_minimap2.sam",
+  "timeout": 3600,
+  "evals": {
+   "txmap": [
+    "/home/claude/bench/rna/eval_rna.py",
+    "txmap",
+    "{out}",
+    "rna/data"
+   ],
+   "primary_counts": [
+    "/home/claude/bench/rna/eval_rna.py",
+    "quant",
+    "{out}",
+    "samcount",
+    "rna/data"
+   ]
+  }
+ },
+ {
+  "id": "rna/txquant/minimap2+salmon",
+  "pre": "rm -rf rna/out/qa_minimap2",
+  "cmd": "/home/claude/tools/cmpenv/bin/salmon quant -t rna/data/tx.fa -l A -a rna/out/tx_minimap2.sam -p 2 -o rna/out/qa_minimap2",
+  "out": null,
+  "timeout": 3600,
+  "eval": [
+   "/home/claude/bench/rna/eval_rna.py",
+   "quant",
+   "rna/out/qa_minimap2/quant.sf",
+   "salmon",
+   "rna/data"
+  ],
+  "post": "rm -f rna/out/tx_minimap2.sam"
+ },
+ {
+  "id": "rna/txmap/mm2pure",
+  "cmd": "/home/claude/tools/mm2pure/bin/minimap2-pure-rs -ax sr --secondary=yes -N 100 -t 2 rna/out/tx.mmp.sr.mmi rna/data/reads.fq",
+  "out": "rna/out/tx_mm2pure.sam",
+  "timeout": 3600,
+  "evals": {
+   "txmap": [
+    "/home/claude/bench/rna/eval_rna.py",
+    "txmap",
+    "{out}",
+    "rna/data"
+   ],
+   "primary_counts": [
+    "/home/claude/bench/rna/eval_rna.py",
+    "quant",
+    "{out}",
+    "samcount",
+    "rna/data"
+   ]
+  }
+ },
+ {
+  "id": "rna/txquant/mm2pure+salmon",
+  "pre": "rm -rf rna/out/qa_mm2pure",
+  "cmd": "/home/claude/tools/cmpenv/bin/salmon quant -t rna/data/tx.fa -l A -a rna/out/tx_mm2pure.sam -p 2 -o rna/out/qa_mm2pure",
+  "out": null,
+  "timeout": 3600,
+  "eval": [
+   "/home/claude/bench/rna/eval_rna.py",
+   "quant",
+   "rna/out/qa_mm2pure/quant.sf",
+   "salmon",
+   "rna/data"
+  ],
+  "post": "rm -f rna/out/tx_mm2pure.sam"
+ },
+ {
+  "id": "rna/idx/hisat2/genome",
+  "cmd": "/home/claude/tools/cmpenv/bin/hisat2-build -p 2 rna/ref/chr21.fa rna/out/g.ht2",
+  "out": null,
+  "timeout": 3600
+ },
+ {
+  "id": "rna/idx/bowtie2/genome",
+  "cmd": "/home/claude/tools/cmpenv/bin/bowtie2-build --threads 2 rna/ref/chr21.fa rna/out/g.bt2",
+  "out": null,
+  "timeout": 3600
+ },
+ {
+  "id": "rna/idx/bwa/genome",
+  "cmd": "/home/claude/tools/cmpenv/bin/bwa index -p rna/out/g.bwa rna/ref/chr21.fa",
+  "out": null,
+  "timeout": 3600
+ },
+ {
+  "id": "rna/idx/wave/genome",
+  "cmd": "/home/claude/wave/target/release/wave index -q -r rna/ref/chr21.fa -o rna/out/g.wav2 -t 2",
+  "out": null,
+  "timeout": 1800
+ },
+ {
+  "id": "rna/idx/minimap2/genome",
+  "cmd": "/home/claude/tools/cmpenv/bin/minimap2 -x splice:sr -t 2 -d rna/out/g.mm2.splicesr.mmi rna/ref/chr21.fa",
+  "out": null,
+  "timeout": 1800
+ },
+ {
+  "id": "rna/idx/mm2pure/genome",
+  "cmd": "/home/claude/tools/mm2pure/bin/minimap2-pure-rs -x sr -t 2 -d rna/out/g.mmp.sr.mmi rna/ref/chr21.fa",
+  "out": null,
+  "timeout": 1800
+ },
+ {
+  "id": "rna/genome/hisat2",
+  "cmd": "/home/claude/tools/cmpenv/bin/hisat2 -p 2 -x rna/out/g.ht2 -U rna/data/reads.fq",
+  "out": "rna/out/g_hisat2.sam",
+  "timeout": 3600,
+  "evals": {
+   "genome": [
+    "/home/claude/bench/rna/eval_rna.py",
+    "genome",
+    "{out}",
+    "rna/data"
+   ]
+  },
+  "post": "rm -f rna/out/g_hisat2.sam"
+ },
+ {
+  "id": "rna/genome/minimap2",
+  "cmd": "/home/claude/tools/cmpenv/bin/minimap2 -ax splice:sr -t 2 rna/out/g.mm2.splicesr.mmi rna/data/reads.fq",
+  "out": "rna/out/g_minimap2.sam",
+  "timeout": 3600,
+  "evals": {
+   "genome": [
+    "/home/claude/bench/rna/eval_rna.py",
+    "genome",
+    "{out}",
+    "rna/data"
+   ]
+  },
+  "post": "rm -f rna/out/g_minimap2.sam"
+ },
+ {
+  "id": "rna/genome/wave",
+  "cmd": "/home/claude/wave/target/release/wave align -q -x rna/out/g.wav2 rna/data/reads.fq -p sr -t 2",
+  "out": "rna/out/g_wave.sam",
+  "timeout": 3600,
+  "evals": {
+   "genome": [
+    "/home/claude/bench/rna/eval_rna.py",
+    "genome",
+    "{out}",
+    "rna/data"
+   ]
+  },
+  "post": "rm -f rna/out/g_wave.sam"
+ },
+ {
+  "id": "rna/genome/bwa",
+  "cmd": "/home/claude/tools/cmpenv/bin/bwa mem -t 2 rna/out/g.bwa rna/data/reads.fq",
+  "out": "rna/out/g_bwa.sam",
+  "timeout": 3600,
+  "evals": {
+   "genome": [
+    "/home/claude/bench/rna/eval_rna.py",
+    "genome",
+    "{out}",
+    "rna/data"
+   ]
+  },
+  "post": "rm -f rna/out/g_bwa.sam"
+ },
+ {
+  "id": "rna/genome/bowtie2",
+  "cmd": "/home/claude/tools/cmpenv/bin/bowtie2 -p 2 -x rna/out/g.bt2 -U rna/data/reads.fq",
+  "out": "rna/out/g_bowtie2.sam",
+  "timeout": 3600,
+  "evals": {
+   "genome": [
+    "/home/claude/bench/rna/eval_rna.py",
+    "genome",
+    "{out}",
+    "rna/data"
+   ]
+  },
+  "post": "rm -f rna/out/g_bowtie2.sam"
+ },
+ {
+  "id": "rna/genome/mm2pure",
+  "cmd": "/home/claude/tools/mm2pure/bin/minimap2-pure-rs -ax sr -t 2 rna/out/g.mmp.sr.mmi rna/data/reads.fq",
+  "out": "rna/out/g_mm2pure.sam",
+  "timeout": 3600,
+  "evals": {
+   "genome": [
+    "/home/claude/bench/rna/eval_rna.py",
+    "genome",
+    "{out}",
+    "rna/data"
+   ]
+  },
+  "post": "rm -f rna/out/g_mm2pure.sam"
+ }
+]

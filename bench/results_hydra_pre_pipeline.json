@@ -1,0 +1,17 @@
+{
+ "plain": {
+  "mode": "wave align (rayon only)",
+  "wall_s": 1.31,
+  "sha256": "f92b4dbf850f92ab3b03b7f537b8db306550bbc5d8e79f14e91c98a1fdb67f13"
+ },
+ "local": {
+  "mode": "--hydra (local HydraMPP runtime)",
+  "wall_s": 1.4,
+  "sha256": "f92b4dbf850f92ab3b03b7f537b8db306550bbc5d8e79f14e91c98a1fdb67f13"
+ },
+ "host_client": {
+  "mode": "--hydra-host + 1 --hydra-client over localhost TCP (incl. 10 s accept window)",
+  "wall_s": 11.87,
+  "sha256": "f92b4dbf850f92ab3b03b7f537b8db306550bbc5d8e79f14e91c98a1fdb67f13"
+ }
+}

@@ -1,0 +1,16 @@
+{"set": "ill", "batch_mb": 8, "wall_s": 0.88, "peak_mb": 89.0}
+{"set": "ill", "batch_mb": 4, "wall_s": 0.93, "peak_mb": 77.3}
+{"set": "ill", "batch_mb": 2, "wall_s": 1.04, "peak_mb": 71.3}
+{"set": "ill", "batch_mb": 1, "wall_s": 0.97, "peak_mb": 68.3}
+{"set": "ont_raw", "batch_mb": 8, "wall_s": 1.24, "peak_mb": 93.8}
+{"set": "ont_raw", "batch_mb": 4, "wall_s": 1.28, "peak_mb": 84.9}
+{"set": "ont_raw", "batch_mb": 2, "wall_s": 1.23, "peak_mb": 81.0}
+{"set": "ont_raw", "batch_mb": 1, "wall_s": 1.25, "peak_mb": 79.5}
+{"set": "hifi", "batch_mb": 8, "wall_s": 1.11, "peak_mb": 88.2}
+{"set": "hifi", "batch_mb": 4, "wall_s": 1.23, "peak_mb": 80.2}
+{"set": "hifi", "batch_mb": 2, "wall_s": 1.14, "peak_mb": 76.3}
+{"set": "hifi", "batch_mb": 1, "wall_s": 1.24, "peak_mb": 74.3}
+{"set": "real10k", "batch_mb": 8, "wall_s": 3.07, "peak_mb": 97.8}
+{"set": "real10k", "batch_mb": 4, "wall_s": 2.94, "peak_mb": 89.2}
+{"set": "real10k", "batch_mb": 2, "wall_s": 2.89, "peak_mb": 86.4}
+{"set": "real10k", "batch_mb": 1, "wall_s": 2.9, "peak_mb": 84.1}

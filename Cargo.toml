@@ -8,7 +8,7 @@ members = [
 ]
 
 [workspace.package]
-version = "1.0.0"
+version = "2.1.0"
 edition = "2021"
 license = "CC-BY-NC-4.0"
 authors = ["Richard Allen White III <rwhit101@charlotte.edu>", "RAW Lab"]
@@ -26,3 +26,10 @@ opt-level = 3
 lto = "thin"
 codegen-units = 1
 panic = "abort"
+
+# Release speed with debug-build arithmetic checks: overflow panics instead of
+# wrapping. Used to run whole data sets under the checks a debug build has.
+[profile.checked]
+inherits = "release"
+overflow-checks = true
+debug-assertions = true

@@ -20,9 +20,11 @@ clap = { workspace = true }
 anyhow = { workspace = true }
 rayon = { workspace = true }
 
+# HydraMPP (RAW Lab): distributes read batches across nodes (local/host/client/SLURM).
+# Engine-only build of the crate: serde + bincode + gethostname.
+hydra-mpp = { version = "1.0", default-features = false, optional = true }
+
 [features]
-default = []
-# Propagate the CUDA backend to wave-gpu (runtime NVIDIA driver required).
-cuda = ["wave-gpu/cuda"]
-# Propagate the HydraMPP distributed executor to wave-core.
-hydra = ["wave-core/hydra"]
+default = ["hydra"]
+# Multi-node batch distribution with HydraMPP (on by default).
+hydra = ["dep:hydra-mpp"]

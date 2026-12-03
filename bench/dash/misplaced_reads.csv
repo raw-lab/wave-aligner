@@ -1,0 +1,5 @@
+read_set,read_set_label,misplaced,max_mapq,ties,pick_scores_higher,true_scores_higher,true_not_among_alternatives
+ont_raw,ONT raw,104,3,103,1,0,0
+ont_pol,ONT polished,94,0,94,0,0,0
+hifi,PacBio HiFi,8,0,8,0,0,0
+ill,"Illumina 2×150, as single-end",2596,1,2582,0,0,14

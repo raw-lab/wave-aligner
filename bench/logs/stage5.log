@@ -1,0 +1,62 @@
+{"id": "idx/wave/chr21", "wall_s": 0.86, "peak_rss_mb": 135.4, "exit": 0, "timed_out": false}
+{"id": "build/wave/ill", "wall_s": 1.43, "peak_rss_mb": 135.5, "exit": 0, "timed_out": false, "eval": {"reads": 100000, "mapped": 99971, "mapped_pct": 99.971, "correct_pct": 95.279, "precision_pct": 95.30663892528834, "q20": 90810, "q20_pct": 90.81, "q20_wrong": 0, "q20_err_ppm": 0.0, "q60": 86933, "q60_wrong": 0, "chimeras": 0, "chimeras_split_found": 0}, "evals": {"zero_error": {"reads_before_first_wrong": 91753, "zero_error_pct": 91.75}}}
+{"id": "pre/wave/ill", "wall_s": 0.91, "peak_rss_mb": 73.0, "exit": 0, "timed_out": false}
+{"id": "build/wave/ont_raw", "wall_s": 1.99, "peak_rss_mb": 135.3, "exit": 0, "timed_out": false, "eval": {"reads": 6000, "mapped": 5995, "mapped_pct": 99.91666666666667, "correct_pct": 96.75, "precision_pct": 96.83069224353628, "q20": 5624, "q20_pct": 93.73333333333333, "q20_wrong": 0, "q20_err_ppm": 0.0, "q60": 5475, "q60_wrong": 0, "chimeras": 122, "chimeras_split_found": 116}, "evals": {"zero_error": {"reads_before_first_wrong": 5667, "zero_error_pct": 94.45}}}
+{"id": "pre/wave/ont_raw", "wall_s": 1.31, "peak_rss_mb": 82.1, "exit": 0, "timed_out": false}
+{"id": "build/wave/ont_pol", "wall_s": 1.54, "peak_rss_mb": 135.4, "exit": 0, "timed_out": false, "eval": {"reads": 6000, "mapped": 6000, "mapped_pct": 100.0, "correct_pct": 97.16666666666667, "precision_pct": 97.16666666666667, "q20": 5695, "q20_pct": 94.91666666666667, "q20_wrong": 0, "q20_err_ppm": 0.0, "q60": 5516, "q60_wrong": 0, "chimeras": 0, "chimeras_split_found": 0}, "evals": {"zero_error": {"reads_before_first_wrong": 5699, "zero_error_pct": 94.98}}}
+{"id": "pre/wave/ont_pol", "wall_s": 0.8, "peak_rss_mb": 80.6, "exit": 0, "timed_out": false}
+{"id": "build/wave/hifi", "wall_s": 1.74, "peak_rss_mb": 135.3, "exit": 0, "timed_out": false, "eval": {"reads": 2000, "mapped": 2000, "mapped_pct": 100.0, "correct_pct": 98.15, "precision_pct": 98.15, "q20": 1934, "q20_pct": 96.7, "q20_wrong": 0, "q20_err_ppm": 0.0, "q60": 1866, "q60_wrong": 0, "chimeras": 0, "chimeras_split_found": 0}, "evals": {"zero_error": {"reads_before_first_wrong": 1948, "zero_error_pct": 97.4}}}
+{"id": "pre/wave/hifi", "wall_s": 1.21, "peak_rss_mb": 76.5, "exit": 0, "timed_out": false}
+{"id": "build/wave/real10k", "wall_s": 3.85, "peak_rss_mb": 135.5, "exit": 0, "timed_out": false, "eval": {"reads": 10000, "mapped": 3402, "q20_pct": 6.13, "placed_lowq_pct": 27.89, "unplaced_pct": 65.98, "aligned_lt200_pct": 3.78, "split_reads": 1868, "supplementary": 4115, "split_pct_of_mapped": 54.90887713109935, "median_identity": 0.8684931506849315, "identity_p10": 0.8031007751937984}}
+{"id": "pre/wave/real10k", "wall_s": 3.01, "peak_rss_mb": 86.3, "exit": 0, "timed_out": false}
+{"id": "build/wave/real200mb", "wall_s": 8.16, "peak_rss_mb": 135.4, "exit": 0, "timed_out": false, "eval": {"reads": 47994, "mapped": 13800, "q20_pct": 5.852814935200233, "placed_lowq_pct": 22.900779264074675, "unplaced_pct": 71.24640580072509, "aligned_lt200_pct": 3.615035212734925, "split_reads": 4657, "supplementary": 8605, "split_pct_of_mapped": 33.7463768115942, "median_identity": 0.8676470588235294, "identity_p10": 0.8014440433212997}}
+{"id": "pre/wave/real200mb", "wall_s": 7.48, "peak_rss_mb": 80.3, "exit": 0, "timed_out": false}
+{"id": "idx/wave/chr21#r1", "wall_s": 0.71, "peak_rss_mb": 135.3, "exit": 0, "timed_out": false}
+{"id": "build/wave/ill#r1", "wall_s": 1.31, "peak_rss_mb": 135.4, "exit": 0, "timed_out": false}
+{"id": "pre/wave/ill#r1", "wall_s": 0.76, "peak_rss_mb": 73.2, "exit": 0, "timed_out": false}
+{"id": "build/wave/ont_raw#r1", "wall_s": 1.82, "peak_rss_mb": 135.3, "exit": 0, "timed_out": false}
+{"id": "pre/wave/ont_raw#r1", "wall_s": 1.26, "peak_rss_mb": 81.8, "exit": 0, "timed_out": false}
+{"id": "build/wave/ont_pol#r1", "wall_s": 1.41, "peak_rss_mb": 135.3, "exit": 0, "timed_out": false}
+{"id": "pre/wave/ont_pol#r1", "wall_s": 0.81, "peak_rss_mb": 80.1, "exit": 0, "timed_out": false}
+{"id": "build/wave/hifi#r1", "wall_s": 1.81, "peak_rss_mb": 135.3, "exit": 0, "timed_out": false}
+{"id": "pre/wave/hifi#r1", "wall_s": 1.26, "peak_rss_mb": 76.6, "exit": 0, "timed_out": false}
+{"id": "build/wave/real10k#r1", "wall_s": 3.72, "peak_rss_mb": 135.3, "exit": 0, "timed_out": false}
+{"id": "pre/wave/real10k#r1", "wall_s": 3.32, "peak_rss_mb": 86.8, "exit": 0, "timed_out": false}
+{"id": "build/wave/real200mb#r1", "wall_s": 7.78, "peak_rss_mb": 135.4, "exit": 0, "timed_out": false}
+{"id": "pre/wave/real200mb#r1", "wall_s": 7.63, "peak_rss_mb": 80.9, "exit": 0, "timed_out": false}
+{"id": "idx/wave/chr21#r2", "wall_s": 0.66, "peak_rss_mb": 135.3, "exit": 0, "timed_out": false}
+{"id": "build/wave/ill#r2", "wall_s": 1.31, "peak_rss_mb": 135.4, "exit": 0, "timed_out": false}
+{"id": "pre/wave/ill#r2", "wall_s": 0.85, "peak_rss_mb": 73.3, "exit": 0, "timed_out": false}
+{"id": "build/wave/ont_raw#r2", "wall_s": 1.76, "peak_rss_mb": 135.3, "exit": 0, "timed_out": false}
+{"id": "pre/wave/ont_raw#r2", "wall_s": 1.21, "peak_rss_mb": 81.3, "exit": 0, "timed_out": false}
+{"id": "build/wave/ont_pol#r2", "wall_s": 1.31, "peak_rss_mb": 135.3, "exit": 0, "timed_out": false}
+{"id": "pre/wave/ont_pol#r2", "wall_s": 0.81, "peak_rss_mb": 80.9, "exit": 0, "timed_out": false}
+{"id": "build/wave/hifi#r2", "wall_s": 1.76, "peak_rss_mb": 135.4, "exit": 0, "timed_out": false}
+{"id": "pre/wave/hifi#r2", "wall_s": 1.16, "peak_rss_mb": 76.3, "exit": 0, "timed_out": false}
+{"id": "build/wave/real10k#r2", "wall_s": 3.77, "peak_rss_mb": 135.4, "exit": 0, "timed_out": false}
+{"id": "pre/wave/real10k#r2", "wall_s": 3.17, "peak_rss_mb": 85.7, "exit": 0, "timed_out": false}
+{"id": "build/wave/real200mb#r2", "wall_s": 7.64, "peak_rss_mb": 135.3, "exit": 0, "timed_out": false}
+{"id": "pre/wave/real200mb#r2", "wall_s": 7.33, "peak_rss_mb": 80.5, "exit": 0, "timed_out": false}
+{"id": "idx/wave/chr21#r3", "wall_s": 0.91, "peak_rss_mb": 135.3, "exit": 0, "timed_out": false}
+{"id": "build/wave/ill#r3", "wall_s": 1.46, "peak_rss_mb": 135.4, "exit": 0, "timed_out": false}
+{"id": "pre/wave/ill#r3", "wall_s": 0.81, "peak_rss_mb": 73.0, "exit": 0, "timed_out": false}
+{"id": "build/wave/ont_raw#r3", "wall_s": 1.81, "peak_rss_mb": 135.4, "exit": 0, "timed_out": false}
+{"id": "pre/wave/ont_raw#r3", "wall_s": 1.26, "peak_rss_mb": 82.6, "exit": 0, "timed_out": false}
+{"id": "build/wave/ont_pol#r3", "wall_s": 1.36, "peak_rss_mb": 135.4, "exit": 0, "timed_out": false}
+{"id": "pre/wave/ont_pol#r3", "wall_s": 0.86, "peak_rss_mb": 80.5, "exit": 0, "timed_out": false}
+{"id": "build/wave/hifi#r3", "wall_s": 1.81, "peak_rss_mb": 135.5, "exit": 0, "timed_out": false}
+{"id": "pre/wave/hifi#r3", "wall_s": 1.11, "peak_rss_mb": 76.4, "exit": 0, "timed_out": false}
+{"id": "build/wave/real10k#r3", "wall_s": 3.62, "peak_rss_mb": 135.5, "exit": 0, "timed_out": false}
+{"id": "pre/wave/real10k#r3", "wall_s": 3.17, "peak_rss_mb": 86.8, "exit": 0, "timed_out": false}
+{"id": "build/wave/real200mb#r3", "wall_s": 7.85, "peak_rss_mb": 135.2, "exit": 0, "timed_out": false}
+{"id": "pre/wave/real200mb#r3", "wall_s": 6.88, "peak_rss_mb": 80.6, "exit": 0, "timed_out": false}
+{"id": "rna/txmap/wave", "wall_s": 18.78, "peak_rss_mb": 23.8, "exit": 0, "timed_out": false, "evals": {"txmap": {"reads": 1000000, "mapped_pct": 99.91, "transcript_correct_pct": 53.36, "gene_correct_pct": 96.4, "alignments_per_mapped_read": 8.93, "wrong_gene_reads": 35107, "wrong_gene_true_gene_scores_as_high": 35062}, "primary_counts": {"transcript": {"n": 3142, "spearman": 0.5909, "pearson_log": 0.5845, "mard": 0.4333, "within10_pct": 20.65, "unexpressed_ge1_read_pct": 27.74, "assigned_reads": 999086, "true_reads": 1000000}, "gene": {"n": 892, "spearman": 0.9557, "pearson_log": 0.9614, "mard": 0.0765, "within10_pct": 82.07, "unexpressed_ge1_read_pct": 4.12, "assigned_reads": 999086, "true_reads": 1000000}}}}
+{"id": "rna/txquant/wave+salmon", "wall_s": 3.78, "peak_rss_mb": 76.9, "exit": 0, "timed_out": false, "eval": {"transcript": {"n": 3142, "spearman": 0.8712, "pearson_log": 0.9028, "mard": 0.1762, "within10_pct": 47.54, "unexpressed_ge1_read_pct": 5.6, "assigned_reads": 999086, "true_reads": 1000000}, "gene": {"n": 892, "spearman": 0.9869, "pearson_log": 0.9918, "mard": 0.0276, "within10_pct": 91.49, "unexpressed_ge1_read_pct": 2.35, "assigned_reads": 999086, "true_reads": 1000000}}}
+{"id": "rna/genome/wave", "wall_s": 10.39, "peak_rss_mb": 75.4, "exit": 0, "timed_out": false, "evals": {"genome": {"reads": 1000000, "mapped_pct": 100.0, "locus_correct_pct": 97.46, "bases_placed_pct": 93.44, "q20_pct": 94.51, "q20_wrong": 0, "spliced_reads": 326702, "spliced_exact_pct": 0.0}}}
+{"id": "rna/txmap/wave#r1", "wall_s": 17.83, "peak_rss_mb": 23.4, "exit": 0, "timed_out": false}
+{"id": "rna/genome/wave#r1", "wall_s": 10.15, "peak_rss_mb": 75.2, "exit": 0, "timed_out": false}
+{"id": "rna/txmap/wave#r2", "wall_s": 17.61, "peak_rss_mb": 23.9, "exit": 0, "timed_out": false}
+{"id": "rna/genome/wave#r2", "wall_s": 9.64, "peak_rss_mb": 75.1, "exit": 0, "timed_out": false}
+{"id": "rna/txmap/wave#r3", "wall_s": 16.81, "peak_rss_mb": 23.6, "exit": 0, "timed_out": false}
+{"id": "rna/genome/wave#r3", "wall_s": 10.35, "peak_rss_mb": 75.4, "exit": 0, "timed_out": false}
+done

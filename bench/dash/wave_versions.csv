@@ -1,0 +1,9 @@
+key,subset,subset_label,reads,version,outcome,wall_s,peak_ram_mb,reads_per_s,mapped_pct,correct_of_mapped_pct,mapq20_pct,mapq20_wrong
+ont_raw_1k/1.2.0,ont_raw_1k,"ONT raw, 1,000 reads",1000,1.2.0,killed at memory limit,28.45,5945,,,,,
+ont_raw_1k/2.1.0,ont_raw_1k,"ONT raw, 1,000 reads",1000,2.1.0,completed,1.01,135,990,99.9,96.1,93.2,0
+hifi_300/1.2.0,hifi_300,"PacBio HiFi, 300 reads",300,1.2.0,killed at memory limit,7.91,5944,,,,,
+hifi_300/2.1.0,hifi_300,"PacBio HiFi, 300 reads",300,2.1.0,completed,0.98,135,306,100.0,98.67,95.67,0
+ill_20k/1.2.0,ill_20k,"Illumina, 20,000 reads",20000,1.2.0,completed,6.88,866,2907,98.93,94.09,90.27,74
+ill_20k/2.1.0,ill_20k,"Illumina, 20,000 reads",20000,2.1.0,completed,0.96,135,20833,99.95,95.35,90.82,0
+real1k/1.2.0,real1k,"Real ONT DG3e6, 1,000 reads",1000,1.2.0,killed at memory limit,25.22,5942,,,,,
+real1k/2.1.0,real1k,"Real ONT DG3e6, 1,000 reads",1000,2.1.0,completed,0.96,135,1042,,,5.7,

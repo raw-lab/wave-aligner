@@ -1,0 +1,692 @@
+[
+ {
+  "id": "idx/wave/chr21",
+  "cmd": "/home/claude/wave/target/release/wave index -q -r ref/grch38_chr21.fa -o out/c_chr21.wav2 -t 2",
+  "out": null,
+  "timeout": 900
+ },
+ {
+  "id": "idx/bonefish/chr21",
+  "cmd": "/home/claude/tools/bonefish/bin/bonefish -t 2 -d out/c_chr21.bf.idx ref/grch38_chr21.fa",
+  "out": null,
+  "timeout": 900
+ },
+ {
+  "id": "idx/mm2pure-map-ont/chr21",
+  "cmd": "/home/claude/tools/mm2pure/bin/minimap2-pure-rs -x map-ont -t 2 -d out/c_chr21.mmp.map-ont.mmi ref/grch38_chr21.fa",
+  "out": null,
+  "timeout": 900
+ },
+ {
+  "id": "idx/mm2pure-map-hifi/chr21",
+  "cmd": "/home/claude/tools/mm2pure/bin/minimap2-pure-rs -x map-hifi -t 2 -d out/c_chr21.mmp.map-hifi.mmi ref/grch38_chr21.fa",
+  "out": null,
+  "timeout": 900
+ },
+ {
+  "id": "idx/mm2pure-sr/chr21",
+  "cmd": "/home/claude/tools/mm2pure/bin/minimap2-pure-rs -x sr -t 2 -d out/c_chr21.mmp.sr.mmi ref/grch38_chr21.fa",
+  "out": null,
+  "timeout": 900
+ },
+ {
+  "id": "idx/minimap2-map-ont/chr21",
+  "cmd": "/home/claude/tools/cmpenv/bin/minimap2 -x map-ont -t 2 -d out/c_chr21.mm2.map-ont.mmi ref/grch38_chr21.fa",
+  "out": null,
+  "timeout": 900
+ },
+ {
+  "id": "idx/minimap2-lr:hq/chr21",
+  "cmd": "/home/claude/tools/cmpenv/bin/minimap2 -x lr:hq -t 2 -d out/c_chr21.mm2.lr_hq.mmi ref/grch38_chr21.fa",
+  "out": null,
+  "timeout": 900
+ },
+ {
+  "id": "idx/minimap2-map-hifi/chr21",
+  "cmd": "/home/claude/tools/cmpenv/bin/minimap2 -x map-hifi -t 2 -d out/c_chr21.mm2.map-hifi.mmi ref/grch38_chr21.fa",
+  "out": null,
+  "timeout": 900
+ },
+ {
+  "id": "idx/minimap2-sr/chr21",
+  "cmd": "/home/claude/tools/cmpenv/bin/minimap2 -x sr -t 2 -d out/c_chr21.mm2.sr.mmi ref/grch38_chr21.fa",
+  "out": null,
+  "timeout": 900
+ },
+ {
+  "id": "idx/bwa/chr21",
+  "cmd": "/home/claude/tools/cmpenv/bin/bwa index -p out/c_chr21.bwa ref/grch38_chr21.fa",
+  "out": null,
+  "timeout": 3600
+ },
+ {
+  "id": "idx/bowtie2/chr21",
+  "cmd": "/home/claude/tools/cmpenv/bin/bowtie2-build --threads 2 ref/grch38_chr21.fa out/c_chr21.bt2",
+  "out": null,
+  "timeout": 3600
+ },
+ {
+  "id": "idx/hisat2/chr21",
+  "cmd": "/home/claude/tools/cmpenv/bin/hisat2-build -p 2 ref/grch38_chr21.fa out/c_chr21.ht2",
+  "out": null,
+  "timeout": 3600
+ },
+ {
+  "id": "build/wave/ill",
+  "cmd": "/home/claude/wave/target/release/wave align -q -r ref/grch38_chr21.fa chr21/ill_se.fq -p sr -t 2",
+  "out": "out/c_wave_ill.sam",
+  "timeout": 3600,
+  "eval": [
+   "truth",
+   "chr21/ill_se.truth"
+  ],
+  "evals": {
+   "zero_error": [
+    "/home/claude/bench/zero_err.py",
+    "{out}",
+    "chr21/ill_se.truth"
+   ]
+  }
+ },
+ {
+  "id": "pre/wave/ill",
+  "cmd": "/home/claude/wave/target/release/wave align -q -x out/c_chr21.wav2 chr21/ill_se.fq -p sr -t 2",
+  "out": "/dev/null",
+  "timeout": 3600
+ },
+ {
+  "id": "build/bonefish/ill",
+  "cmd": "/home/claude/tools/bonefish/bin/bonefish -x dna -t 2 -a ref/grch38_chr21.fa chr21/ill_se.fq",
+  "out": "out/c_bonefish_ill.sam",
+  "timeout": 3600,
+  "eval": [
+   "truth",
+   "chr21/ill_se.truth"
+  ],
+  "evals": {
+   "zero_error": [
+    "/home/claude/bench/zero_err.py",
+    "{out}",
+    "chr21/ill_se.truth"
+   ]
+  }
+ },
+ {
+  "id": "pre/bonefish/ill",
+  "cmd": "/home/claude/tools/bonefish/bin/bonefish -x dna -t 2 -a out/c_chr21.bf.idx chr21/ill_se.fq",
+  "out": "/dev/null",
+  "timeout": 3600
+ },
+ {
+  "id": "build/mm2pure/ill",
+  "cmd": "/home/claude/tools/mm2pure/bin/minimap2-pure-rs -x sr -t 2 -a ref/grch38_chr21.fa chr21/ill_se.fq",
+  "out": "out/c_mm2pure_ill.sam",
+  "timeout": 3600,
+  "eval": [
+   "truth",
+   "chr21/ill_se.truth"
+  ],
+  "evals": {
+   "zero_error": [
+    "/home/claude/bench/zero_err.py",
+    "{out}",
+    "chr21/ill_se.truth"
+   ]
+  }
+ },
+ {
+  "id": "pre/mm2pure/ill",
+  "cmd": "/home/claude/tools/mm2pure/bin/minimap2-pure-rs -x sr -t 2 -a out/c_chr21.mmp.sr.mmi chr21/ill_se.fq",
+  "out": "/dev/null",
+  "timeout": 3600
+ },
+ {
+  "id": "build/minimap2/ill",
+  "cmd": "/home/claude/tools/cmpenv/bin/minimap2 -x sr -t 2 -a ref/grch38_chr21.fa chr21/ill_se.fq",
+  "out": "out/c_minimap2_ill.sam",
+  "timeout": 3600,
+  "eval": [
+   "truth",
+   "chr21/ill_se.truth"
+  ],
+  "evals": {
+   "zero_error": [
+    "/home/claude/bench/zero_err.py",
+    "{out}",
+    "chr21/ill_se.truth"
+   ]
+  }
+ },
+ {
+  "id": "pre/minimap2/ill",
+  "cmd": "/home/claude/tools/cmpenv/bin/minimap2 -x sr -t 2 -a out/c_chr21.mm2.sr.mmi chr21/ill_se.fq",
+  "out": "/dev/null",
+  "timeout": 3600
+ },
+ {
+  "id": "pre/bwa/ill",
+  "cmd": "/home/claude/tools/cmpenv/bin/bwa mem -t 2 out/c_chr21.bwa chr21/ill_se.fq",
+  "out": "out/c_bwa_ill.sam",
+  "timeout": 3600,
+  "eval": [
+   "truth",
+   "chr21/ill_se.truth"
+  ],
+  "evals": {
+   "zero_error": [
+    "/home/claude/bench/zero_err.py",
+    "{out}",
+    "chr21/ill_se.truth"
+   ]
+  }
+ },
+ {
+  "id": "pre/bowtie2/ill",
+  "cmd": "/home/claude/tools/cmpenv/bin/bowtie2 -p 2 -x out/c_chr21.bt2 -U chr21/ill_se.fq",
+  "out": "out/c_bowtie2_ill.sam",
+  "timeout": 3600,
+  "eval": [
+   "truth",
+   "chr21/ill_se.truth"
+  ],
+  "evals": {
+   "zero_error": [
+    "/home/claude/bench/zero_err.py",
+    "{out}",
+    "chr21/ill_se.truth"
+   ]
+  }
+ },
+ {
+  "id": "pre/hisat2/ill",
+  "cmd": "/home/claude/tools/cmpenv/bin/hisat2 -p 2 --no-spliced-alignment -x out/c_chr21.ht2 -U chr21/ill_se.fq",
+  "out": "out/c_hisat2_ill.sam",
+  "timeout": 3600,
+  "eval": [
+   "truth",
+   "chr21/ill_se.truth"
+  ],
+  "evals": {
+   "zero_error": [
+    "/home/claude/bench/zero_err.py",
+    "{out}",
+    "chr21/ill_se.truth"
+   ]
+  }
+ },
+ {
+  "id": "build/wave/ont_raw",
+  "cmd": "/home/claude/wave/target/release/wave align -q -r ref/grch38_chr21.fa chr21/ont_raw.fq -p ont -t 2",
+  "out": "out/c_wave_ont_raw.sam",
+  "timeout": 3600,
+  "eval": [
+   "truth",
+   "chr21/ont_raw.truth"
+  ],
+  "evals": {
+   "zero_error": [
+    "/home/claude/bench/zero_err.py",
+    "{out}",
+    "chr21/ont_raw.truth"
+   ]
+  }
+ },
+ {
+  "id": "pre/wave/ont_raw",
+  "cmd": "/home/claude/wave/target/release/wave align -q -x out/c_chr21.wav2 chr21/ont_raw.fq -p ont -t 2",
+  "out": "/dev/null",
+  "timeout": 3600
+ },
+ {
+  "id": "build/bonefish/ont_raw",
+  "cmd": "/home/claude/tools/bonefish/bin/bonefish -x dna -t 2 -a ref/grch38_chr21.fa chr21/ont_raw.fq",
+  "out": "out/c_bonefish_ont_raw.sam",
+  "timeout": 3600,
+  "eval": [
+   "truth",
+   "chr21/ont_raw.truth"
+  ],
+  "evals": {
+   "zero_error": [
+    "/home/claude/bench/zero_err.py",
+    "{out}",
+    "chr21/ont_raw.truth"
+   ]
+  }
+ },
+ {
+  "id": "pre/bonefish/ont_raw",
+  "cmd": "/home/claude/tools/bonefish/bin/bonefish -x dna -t 2 -a out/c_chr21.bf.idx chr21/ont_raw.fq",
+  "out": "/dev/null",
+  "timeout": 3600
+ },
+ {
+  "id": "build/mm2pure/ont_raw",
+  "cmd": "/home/claude/tools/mm2pure/bin/minimap2-pure-rs -x map-ont -t 2 -a ref/grch38_chr21.fa chr21/ont_raw.fq",
+  "out": "out/c_mm2pure_ont_raw.sam",
+  "timeout": 3600,
+  "eval": [
+   "truth",
+   "chr21/ont_raw.truth"
+  ],
+  "evals": {
+   "zero_error": [
+    "/home/claude/bench/zero_err.py",
+    "{out}",
+    "chr21/ont_raw.truth"
+   ]
+  }
+ },
+ {
+  "id": "pre/mm2pure/ont_raw",
+  "cmd": "/home/claude/tools/mm2pure/bin/minimap2-pure-rs -x map-ont -t 2 -a out/c_chr21.mmp.map-ont.mmi chr21/ont_raw.fq",
+  "out": "/dev/null",
+  "timeout": 3600
+ },
+ {
+  "id": "build/minimap2/ont_raw",
+  "cmd": "/home/claude/tools/cmpenv/bin/minimap2 -x map-ont -t 2 -a ref/grch38_chr21.fa chr21/ont_raw.fq",
+  "out": "out/c_minimap2_ont_raw.sam",
+  "timeout": 3600,
+  "eval": [
+   "truth",
+   "chr21/ont_raw.truth"
+  ],
+  "evals": {
+   "zero_error": [
+    "/home/claude/bench/zero_err.py",
+    "{out}",
+    "chr21/ont_raw.truth"
+   ]
+  }
+ },
+ {
+  "id": "pre/minimap2/ont_raw",
+  "cmd": "/home/claude/tools/cmpenv/bin/minimap2 -x map-ont -t 2 -a out/c_chr21.mm2.map-ont.mmi chr21/ont_raw.fq",
+  "out": "/dev/null",
+  "timeout": 3600
+ },
+ {
+  "id": "pre/bwa/ont_raw",
+  "cmd": "/home/claude/tools/cmpenv/bin/bwa mem -t 2 -x ont2d out/c_chr21.bwa chr21/ont_raw.fq",
+  "out": "out/c_bwa_ont_raw.sam",
+  "timeout": 3600,
+  "eval": [
+   "truth",
+   "chr21/ont_raw.truth"
+  ],
+  "evals": {
+   "zero_error": [
+    "/home/claude/bench/zero_err.py",
+    "{out}",
+    "chr21/ont_raw.truth"
+   ]
+  }
+ },
+ {
+  "id": "build/wave/ont_pol",
+  "cmd": "/home/claude/wave/target/release/wave align -q -r ref/grch38_chr21.fa chr21/ont_pol.fq -p ont-hq -t 2",
+  "out": "out/c_wave_ont_pol.sam",
+  "timeout": 3600,
+  "eval": [
+   "truth",
+   "chr21/ont_pol.truth"
+  ],
+  "evals": {
+   "zero_error": [
+    "/home/claude/bench/zero_err.py",
+    "{out}",
+    "chr21/ont_pol.truth"
+   ]
+  }
+ },
+ {
+  "id": "pre/wave/ont_pol",
+  "cmd": "/home/claude/wave/target/release/wave align -q -x out/c_chr21.wav2 chr21/ont_pol.fq -p ont-hq -t 2",
+  "out": "/dev/null",
+  "timeout": 3600
+ },
+ {
+  "id": "build/bonefish/ont_pol",
+  "cmd": "/home/claude/tools/bonefish/bin/bonefish -x dna -t 2 -a ref/grch38_chr21.fa chr21/ont_pol.fq",
+  "out": "out/c_bonefish_ont_pol.sam",
+  "timeout": 3600,
+  "eval": [
+   "truth",
+   "chr21/ont_pol.truth"
+  ],
+  "evals": {
+   "zero_error": [
+    "/home/claude/bench/zero_err.py",
+    "{out}",
+    "chr21/ont_pol.truth"
+   ]
+  }
+ },
+ {
+  "id": "pre/bonefish/ont_pol",
+  "cmd": "/home/claude/tools/bonefish/bin/bonefish -x dna -t 2 -a out/c_chr21.bf.idx chr21/ont_pol.fq",
+  "out": "/dev/null",
+  "timeout": 3600
+ },
+ {
+  "id": "build/mm2pure/ont_pol",
+  "cmd": "/home/claude/tools/mm2pure/bin/minimap2-pure-rs -x map-ont -t 2 -a ref/grch38_chr21.fa chr21/ont_pol.fq",
+  "out": "out/c_mm2pure_ont_pol.sam",
+  "timeout": 3600,
+  "eval": [
+   "truth",
+   "chr21/ont_pol.truth"
+  ],
+  "evals": {
+   "zero_error": [
+    "/home/claude/bench/zero_err.py",
+    "{out}",
+    "chr21/ont_pol.truth"
+   ]
+  }
+ },
+ {
+  "id": "pre/mm2pure/ont_pol",
+  "cmd": "/home/claude/tools/mm2pure/bin/minimap2-pure-rs -x map-ont -t 2 -a out/c_chr21.mmp.map-ont.mmi chr21/ont_pol.fq",
+  "out": "/dev/null",
+  "timeout": 3600
+ },
+ {
+  "id": "build/minimap2/ont_pol",
+  "cmd": "/home/claude/tools/cmpenv/bin/minimap2 -x lr:hq -t 2 -a ref/grch38_chr21.fa chr21/ont_pol.fq",
+  "out": "out/c_minimap2_ont_pol.sam",
+  "timeout": 3600,
+  "eval": [
+   "truth",
+   "chr21/ont_pol.truth"
+  ],
+  "evals": {
+   "zero_error": [
+    "/home/claude/bench/zero_err.py",
+    "{out}",
+    "chr21/ont_pol.truth"
+   ]
+  }
+ },
+ {
+  "id": "pre/minimap2/ont_pol",
+  "cmd": "/home/claude/tools/cmpenv/bin/minimap2 -x lr:hq -t 2 -a out/c_chr21.mm2.lr_hq.mmi chr21/ont_pol.fq",
+  "out": "/dev/null",
+  "timeout": 3600
+ },
+ {
+  "id": "pre/bwa/ont_pol",
+  "cmd": "/home/claude/tools/cmpenv/bin/bwa mem -t 2 -x ont2d out/c_chr21.bwa chr21/ont_pol.fq",
+  "out": "out/c_bwa_ont_pol.sam",
+  "timeout": 3600,
+  "eval": [
+   "truth",
+   "chr21/ont_pol.truth"
+  ],
+  "evals": {
+   "zero_error": [
+    "/home/claude/bench/zero_err.py",
+    "{out}",
+    "chr21/ont_pol.truth"
+   ]
+  }
+ },
+ {
+  "id": "build/wave/hifi",
+  "cmd": "/home/claude/wave/target/release/wave align -q -r ref/grch38_chr21.fa chr21/hifi.fq -p hifi -t 2",
+  "out": "out/c_wave_hifi.sam",
+  "timeout": 3600,
+  "eval": [
+   "truth",
+   "chr21/hifi.truth"
+  ],
+  "evals": {
+   "zero_error": [
+    "/home/claude/bench/zero_err.py",
+    "{out}",
+    "chr21/hifi.truth"
+   ]
+  }
+ },
+ {
+  "id": "pre/wave/hifi",
+  "cmd": "/home/claude/wave/target/release/wave align -q -x out/c_chr21.wav2 chr21/hifi.fq -p hifi -t 2",
+  "out": "/dev/null",
+  "timeout": 3600
+ },
+ {
+  "id": "build/bonefish/hifi",
+  "cmd": "/home/claude/tools/bonefish/bin/bonefish -x hifi -t 2 -a ref/grch38_chr21.fa chr21/hifi.fq",
+  "out": "out/c_bonefish_hifi.sam",
+  "timeout": 3600,
+  "eval": [
+   "truth",
+   "chr21/hifi.truth"
+  ],
+  "evals": {
+   "zero_error": [
+    "/home/claude/bench/zero_err.py",
+    "{out}",
+    "chr21/hifi.truth"
+   ]
+  }
+ },
+ {
+  "id": "pre/bonefish/hifi",
+  "cmd": "/home/claude/tools/bonefish/bin/bonefish -x hifi -t 2 -a out/c_chr21.bf.idx chr21/hifi.fq",
+  "out": "/dev/null",
+  "timeout": 3600
+ },
+ {
+  "id": "build/mm2pure/hifi",
+  "cmd": "/home/claude/tools/mm2pure/bin/minimap2-pure-rs -x map-hifi -t 2 -a ref/grch38_chr21.fa chr21/hifi.fq",
+  "out": "out/c_mm2pure_hifi.sam",
+  "timeout": 3600,
+  "eval": [
+   "truth",
+   "chr21/hifi.truth"
+  ],
+  "evals": {
+   "zero_error": [
+    "/home/claude/bench/zero_err.py",
+    "{out}",
+    "chr21/hifi.truth"
+   ]
+  }
+ },
+ {
+  "id": "pre/mm2pure/hifi",
+  "cmd": "/home/claude/tools/mm2pure/bin/minimap2-pure-rs -x map-hifi -t 2 -a out/c_chr21.mmp.map-hifi.mmi chr21/hifi.fq",
+  "out": "/dev/null",
+  "timeout": 3600
+ },
+ {
+  "id": "build/minimap2/hifi",
+  "cmd": "/home/claude/tools/cmpenv/bin/minimap2 -x map-hifi -t 2 -a ref/grch38_chr21.fa chr21/hifi.fq",
+  "out": "out/c_minimap2_hifi.sam",
+  "timeout": 3600,
+  "eval": [
+   "truth",
+   "chr21/hifi.truth"
+  ],
+  "evals": {
+   "zero_error": [
+    "/home/claude/bench/zero_err.py",
+    "{out}",
+    "chr21/hifi.truth"
+   ]
+  }
+ },
+ {
+  "id": "pre/minimap2/hifi",
+  "cmd": "/home/claude/tools/cmpenv/bin/minimap2 -x map-hifi -t 2 -a out/c_chr21.mm2.map-hifi.mmi chr21/hifi.fq",
+  "out": "/dev/null",
+  "timeout": 3600
+ },
+ {
+  "id": "pre/bwa/hifi",
+  "cmd": "/home/claude/tools/cmpenv/bin/bwa mem -t 2 out/c_chr21.bwa chr21/hifi.fq",
+  "out": "out/c_bwa_hifi.sam",
+  "timeout": 3600,
+  "eval": [
+   "truth",
+   "chr21/hifi.truth"
+  ],
+  "evals": {
+   "zero_error": [
+    "/home/claude/bench/zero_err.py",
+    "{out}",
+    "chr21/hifi.truth"
+   ]
+  }
+ },
+ {
+  "id": "build/wave/real10k",
+  "cmd": "/home/claude/wave/target/release/wave align -q -r ref/grch38_chr21.fa real/real10k.fq -p ont -t 2",
+  "out": "out/c_wave_real10k.sam",
+  "timeout": 3600,
+  "eval": [
+   "real"
+  ],
+  "evals": {}
+ },
+ {
+  "id": "pre/wave/real10k",
+  "cmd": "/home/claude/wave/target/release/wave align -q -x out/c_chr21.wav2 real/real10k.fq -p ont -t 2",
+  "out": "/dev/null",
+  "timeout": 3600
+ },
+ {
+  "id": "build/bonefish/real10k",
+  "cmd": "/home/claude/tools/bonefish/bin/bonefish -x dna -t 2 -a ref/grch38_chr21.fa real/real10k.fq",
+  "out": "out/c_bonefish_real10k.sam",
+  "timeout": 3600,
+  "eval": [
+   "real"
+  ],
+  "evals": {}
+ },
+ {
+  "id": "pre/bonefish/real10k",
+  "cmd": "/home/claude/tools/bonefish/bin/bonefish -x dna -t 2 -a out/c_chr21.bf.idx real/real10k.fq",
+  "out": "/dev/null",
+  "timeout": 3600
+ },
+ {
+  "id": "build/mm2pure/real10k",
+  "cmd": "/home/claude/tools/mm2pure/bin/minimap2-pure-rs -x map-ont -t 2 -a ref/grch38_chr21.fa real/real10k.fq",
+  "out": "out/c_mm2pure_real10k.sam",
+  "timeout": 3600,
+  "eval": [
+   "real"
+  ],
+  "evals": {}
+ },
+ {
+  "id": "pre/mm2pure/real10k",
+  "cmd": "/home/claude/tools/mm2pure/bin/minimap2-pure-rs -x map-ont -t 2 -a out/c_chr21.mmp.map-ont.mmi real/real10k.fq",
+  "out": "/dev/null",
+  "timeout": 3600
+ },
+ {
+  "id": "build/minimap2/real10k",
+  "cmd": "/home/claude/tools/cmpenv/bin/minimap2 -x map-ont -t 2 -a ref/grch38_chr21.fa real/real10k.fq",
+  "out": "out/c_minimap2_real10k.sam",
+  "timeout": 3600,
+  "eval": [
+   "real"
+  ],
+  "evals": {}
+ },
+ {
+  "id": "pre/minimap2/real10k",
+  "cmd": "/home/claude/tools/cmpenv/bin/minimap2 -x map-ont -t 2 -a out/c_chr21.mm2.map-ont.mmi real/real10k.fq",
+  "out": "/dev/null",
+  "timeout": 3600
+ },
+ {
+  "id": "pre/bwa/real10k",
+  "cmd": "/home/claude/tools/cmpenv/bin/bwa mem -t 2 -x ont2d out/c_chr21.bwa real/real10k.fq",
+  "out": "out/c_bwa_real10k.sam",
+  "timeout": 3600,
+  "eval": [
+   "real"
+  ],
+  "evals": {}
+ },
+ {
+  "id": "build/wave/real200mb",
+  "cmd": "/home/claude/wave/target/release/wave align -q -r ref/grch38_chr21.fa real/real200mb.fq -p ont -t 2",
+  "out": "out/c_wave_real200mb.sam",
+  "timeout": 3600,
+  "eval": [
+   "real"
+  ],
+  "evals": {}
+ },
+ {
+  "id": "pre/wave/real200mb",
+  "cmd": "/home/claude/wave/target/release/wave align -q -x out/c_chr21.wav2 real/real200mb.fq -p ont -t 2",
+  "out": "/dev/null",
+  "timeout": 3600
+ },
+ {
+  "id": "build/bonefish/real200mb",
+  "cmd": "/home/claude/tools/bonefish/bin/bonefish -x dna -t 2 -a ref/grch38_chr21.fa real/real200mb.fq",
+  "out": "out/c_bonefish_real200mb.sam",
+  "timeout": 3600,
+  "eval": [
+   "real"
+  ],
+  "evals": {}
+ },
+ {
+  "id": "pre/bonefish/real200mb",
+  "cmd": "/home/claude/tools/bonefish/bin/bonefish -x dna -t 2 -a out/c_chr21.bf.idx real/real200mb.fq",
+  "out": "/dev/null",
+  "timeout": 3600
+ },
+ {
+  "id": "build/mm2pure/real200mb",
+  "cmd": "/home/claude/tools/mm2pure/bin/minimap2-pure-rs -x map-ont -t 2 -a ref/grch38_chr21.fa real/real200mb.fq",
+  "out": "out/c_mm2pure_real200mb.sam",
+  "timeout": 3600,
+  "eval": [
+   "real"
+  ],
+  "evals": {}
+ },
+ {
+  "id": "pre/mm2pure/real200mb",
+  "cmd": "/home/claude/tools/mm2pure/bin/minimap2-pure-rs -x map-ont -t 2 -a out/c_chr21.mmp.map-ont.mmi real/real200mb.fq",
+  "out": "/dev/null",
+  "timeout": 3600
+ },
+ {
+  "id": "build/minimap2/real200mb",
+  "cmd": "/home/claude/tools/cmpenv/bin/minimap2 -x map-ont -t 2 -a ref/grch38_chr21.fa real/real200mb.fq",
+  "out": "out/c_minimap2_real200mb.sam",
+  "timeout": 3600,
+  "eval": [
+   "real"
+  ],
+  "evals": {}
+ },
+ {
+  "id": "pre/minimap2/real200mb",
+  "cmd": "/home/claude/tools/cmpenv/bin/minimap2 -x map-ont -t 2 -a out/c_chr21.mm2.map-ont.mmi real/real200mb.fq",
+  "out": "/dev/null",
+  "timeout": 3600
+ },
+ {
+  "id": "pre/bwa/real200mb",
+  "cmd": "/home/claude/tools/cmpenv/bin/bwa mem -t 2 -x ont2d out/c_chr21.bwa real/real200mb.fq",
+  "out": "out/c_bwa_real200mb.sam",
+  "timeout": 3600,
+  "eval": [
+   "real"
+  ],
+  "evals": {}
+ }
+]

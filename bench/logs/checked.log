@@ -1,0 +1,7 @@
+ont_raw {'label': 'ONT raw (chr21)', 'exit': 0, 'records': 6132, 'identical': 'yes'}
+ont_pol {'label': 'ONT polished (chr21)', 'exit': 0, 'records': 6000, 'identical': 'yes'}
+hifi {'label': 'PacBio HiFi (chr21)', 'exit': 0, 'records': 2000, 'identical': 'yes'}
+ill {'label': 'Illumina (chr21)', 'exit': 0, 'records': 100000, 'identical': 'yes'}
+real10k {'label': 'Real ONT 10k (chr21)', 'exit': 0, 'records': 14115, 'identical': 'yes'}
+real200mb {'label': 'Real ONT 200 MB (chr21)', 'exit': 0, 'records': 56599, 'identical': 'yes'}
+t2t_real10k {'label': 'Real ONT 10k (3.12 Gb set)', 'exit': 0, 'records': 12756, 'identical': 'yes'}

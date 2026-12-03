@@ -1,0 +1,7 @@
+key,read_set,read_set_label,mapper_id,mapper,reads,mapq20_pct,mapq_lt20_pct,unplaced_pct,short_lt200_pct,split_reads,median_identity
+real10k/wave,real10k,"Real ONT DG3e6, 10k subset",wave,Wave 2.1,10000,6.1,27.9,66.0,3.8,1868,0.8685
+real10k/bonefish,real10k,"Real ONT DG3e6, 10k subset",bonefish,bonefish 0.5.0,10000,6.2,24.8,69.0,2.0,1448,0.8811
+real10k/mm2pure,real10k,"Real ONT DG3e6, 10k subset",mm2pure,minimap2-pure-rs 0.5.3,10000,7.7,31.0,61.3,2.6,2031,0.8613
+real200mb/wave,real200mb,"Real ONT DG3e6, 200 MB subset",wave,Wave 2.1,47994,5.9,22.9,71.2,3.6,4657,0.8676
+real200mb/bonefish,real200mb,"Real ONT DG3e6, 200 MB subset",bonefish,bonefish 0.5.0,47994,5.1,20.3,74.6,1.9,2640,0.8802
+real200mb/mm2pure,real200mb,"Real ONT DG3e6, 200 MB subset",mm2pure,minimap2-pure-rs 0.5.3,47994,6.4,26.4,67.2,2.6,4151,0.8629

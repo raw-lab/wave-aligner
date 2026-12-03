@@ -1,40 +1,45 @@
-//! # wave — command-line interface
+//! `wave` — command-line interface for the Wave v2 read mapper.
 //!
 //! Subcommands:
-//! - `index` : build a `.wavx` reference index (windowed HDC + LSH-ANN).
-//! - `align` : map reads to a reference, emit SAM or BAM.
-//! - `count` : map reads and tally per-contig or per-feature (GFF3/BED) counts.
-//! - `gpu`   : self-test / benchmark the batch-Hamming backend (CPU, or CUDA
-//!             when built with `--features cuda`).
+//! - `index` : build a compact `.wav2` minimizer index (one index serves every preset).
+//! - `align` : map reads (FASTA/FASTQ, gz) → SAM/BAM with primary/supplementary/SA.
+//! - `count` : per-contig or per-feature (GFF3/BED) read counts from primary hits.
+//! - `gpu`   : batch-Hamming self-test of the retained HDC kernel (CPU).
+//!
+//! Parallelism: rayon threads within a node (`-t`). Across nodes, read batches
+//! are distributed with HydraMPP (`--hydra`, `--hydra-host`, `--hydra-client
+//! HOST`, `--hydra-slurm NODELIST`; see `hydra.rs`).
 
+#![forbid(unsafe_code)]
+
+use std::cell::RefCell;
 use std::fs::File;
 use std::io::{self, BufWriter, Write};
+use std::sync::{mpsc, OnceLock};
 use std::time::Instant;
 
 use anyhow::{bail, Context, Result};
-use clap::{Args, Parser, Subcommand, ValueEnum};
+use clap::{Args, Parser, Subcommand};
+use rayon::prelude::*;
 
-use wave_core::align::{align_read, AlignParams, ReadAlignment};
-use wave_core::ann::AnnParams;
-use wave_core::exec::{Executor, RayonExecutor};
-use wave_core::index::{IndexParams, WaveIndex};
-use wave_core::seed::SeedParams;
-use wave_core::wfa::Penalties;
+use wave_core::align::{AlnHit, ReadAlignment};
+use wave_core::mapper::{Kind, MapOpts, Mapper, ReadMap, Scratch};
+use wave_core::mmidx::{BuildOpts, MmIndex};
 use wave_io::bam::BamWriter;
 use wave_io::counts::{self, ContigCounts, FeatureCounts};
 use wave_io::fastx::FastxReader;
-use wave_io::sam::{self, RefSeq};
+use wave_io::rec::{self, FmtOpts};
+use wave_io::sam::RefSeq;
 
-/// Reads processed per parallel batch (bounds peak memory on huge inputs).
-const BATCH: usize = 8192;
+#[cfg(feature = "hydra")]
+mod hydra;
 
 #[derive(Parser)]
 #[command(
     name = "wave",
     version,
-    about = "Wave — HDC-anchored wavefront aligner (pure Rust)",
-    long_about = None,
-    propagate_version = true
+    about = "Wave — minimizer-chained wavefront/DP read mapper (pure Rust) · RAW Lab",
+    long_about = None
 )]
 struct Cli {
     #[command(subcommand)]
@@ -43,14 +48,26 @@ struct Cli {
 
 #[derive(Subcommand)]
 enum Cmd {
-    /// Build a reference index (.wavx).
+    /// Build a .wav2 index from a reference FASTA.
     Index(IndexArgs),
-    /// Align reads and write SAM/BAM.
+    /// Map reads to SAM/BAM.
     Align(AlignArgs),
-    /// Align reads and write a feature/contig count table.
+    /// Count primary alignments per contig or per GFF3/BED feature.
     Count(CountArgs),
-    /// Benchmark / self-test the batch-Hamming backend.
+    /// Batch-Hamming self-test and micro-benchmark (retained HDC kernel, CPU).
     Gpu(GpuArgs),
+}
+
+// ---------------------------------------------------------------------------
+// shared state: one index + one mapper per process (needed by HydraMPP tasks,
+// which are plain functions dispatched by name on every node)
+// ---------------------------------------------------------------------------
+
+pub(crate) static INDEX: OnceLock<MmIndex> = OnceLock::new();
+pub(crate) static MAPPER: OnceLock<Mapper<'static>> = OnceLock::new();
+
+thread_local! {
+    static SCRATCH: RefCell<Scratch> = RefCell::new(Scratch::default());
 }
 
 // ---------------------------------------------------------------------------
@@ -62,381 +79,511 @@ struct IndexArgs {
     /// Reference FASTA (optionally gzipped).
     #[arg(short = 'r', long)]
     reference: String,
-    /// Output index path (.wavx).
+    /// Output index path (.wav2).
     #[arg(short = 'o', long)]
     out: String,
-    /// k-mer (seed) length.
-    #[arg(short = 'k', long, default_value_t = 15)]
+    /// k-mer length (≤ 15).
+    #[arg(short = 'k', default_value_t = 15)]
     k: usize,
-    /// s-mer length for syncmer selection (s < k).
-    #[arg(short = 's', long, default_value_t = 10)]
-    s: usize,
-    /// Reference window length (bp).
-    #[arg(short = 'w', long, default_value_t = 256)]
-    window: usize,
-    /// Window step (bp); < window gives overlapping windows.
-    #[arg(long, default_value_t = 128)]
-    step: usize,
-    /// HDC hypervector dimensionality (bits).
-    #[arg(long, default_value_t = 1024)]
-    dim: usize,
-    /// Number of LSH tables.
-    #[arg(long, default_value_t = 32)]
-    tables: usize,
-    /// Sampled bits per LSH table (<= 64).
-    #[arg(long, default_value_t = 12)]
-    bits: usize,
-    /// LSH multi-probe radius (0 or 1).
-    #[arg(long, default_value_t = 1)]
-    probe: usize,
-    /// Minimum dinucleotide Shannon entropy for a seed (base-2, [0,4]).
-    #[arg(long, default_value_t = 1.0)]
-    entropy: f32,
-    /// Random seed for HDC projection and LSH bit selection.
-    #[arg(long, default_value_t = 0x5eed_1234_u64)]
-    seed: u64,
+    /// Minimizer window (k-mers). Larger = smaller index, fewer seeds.
+    #[arg(short = 'w', default_value_t = 10)]
+    w: usize,
+    /// Threads (0 = all cores).
+    #[arg(short = 't', long, default_value_t = 0)]
+    threads: usize,
+    /// Max (hash,position) pairs sorted per build pass, in Mi (8 bytes each). The
+    /// reference is sketched once; passes only replay a 1-byte-per-minimizer log,
+    /// so more passes cost little time. A pass holds at least one of 16 hash bins.
+    #[arg(long, default_value_t = DEFAULT_BUILD_MPAIRS)]
+    build_mpairs: usize,
 }
 
-fn read_fasta_records(path: &str) -> Result<Vec<(String, Vec<u8>)>> {
-    let reader =
-        FastxReader::from_path(path).with_context(|| format!("opening reference {path}"))?;
-    let mut out = Vec::new();
-    for rec in reader {
-        let rec = rec?;
-        out.push((rec.name().to_string(), rec.seq));
+fn configure_threads(threads: usize) {
+    if threads > 0 {
+        let _ = rayon::ThreadPoolBuilder::new().num_threads(threads).build_global();
     }
-    if out.is_empty() {
+}
+
+/// Default `--build-mpairs`: one hash bin per pass for human-sized references.
+const DEFAULT_BUILD_MPAIRS: usize = 32;
+
+fn fasta_iter(path: &str) -> Result<impl Iterator<Item = (String, Vec<u8>)>> {
+    let reader = FastxReader::from_path(path).with_context(|| format!("opening reference {path}"))?;
+    Ok(reader.filter_map(|r| match r {
+        Ok(rec) => Some((rec.name().to_string(), rec.seq)),
+        Err(e) => {
+            eprintln!("error reading reference: {e}");
+            std::process::exit(1);
+        }
+    }))
+}
+
+fn build_index(path: &str, k: usize, w: usize, mpairs: usize) -> Result<MmIndex> {
+    if k > wave_core::mmidx::MAX_K || k < 5 {
+        bail!("k must be in 5..={}", wave_core::mmidx::MAX_K);
+    }
+    if w == 0 || w > 255 {
+        bail!("w must be in 1..=255");
+    }
+    let opts = BuildOpts { k, w, max_pairs_per_pass: mpairs.max(1) << 20 };
+    // FASTA streams straight into the packed reference; anything else (FASTQ
+    // as a reference) goes through the generic record reader.
+    let raw = wave_io::fastx::open_maybe_gz(std::path::Path::new(path)).with_context(|| format!("opening reference {path}"))?;
+    let gz = {
+        let mut m = [0u8; 2];
+        let n = std::fs::File::open(path).and_then(|mut f| std::io::Read::read(&mut f, &mut m)).unwrap_or(0);
+        n == 2 && m == [0x1f, 0x8b]
+    };
+    let hint = if gz { 0 } else { std::fs::metadata(path).map(|m| m.len()).unwrap_or(0) };
+    let mut rd = std::io::BufReader::with_capacity(1 << 20, raw);
+    let first = {
+        use std::io::BufRead;
+        loop {
+            let buf = rd.fill_buf()?;
+            if buf.is_empty() {
+                break None;
+            }
+            match buf.iter().position(|c| !c.is_ascii_whitespace()) {
+                Some(i) => break Some(buf[i]),
+                None => {
+                    let n = buf.len();
+                    rd.consume(n);
+                }
+            }
+        }
+    };
+    let idx = if first == Some(b'>') {
+        MmIndex::build_fasta(rd, hint, opts).with_context(|| format!("reading reference {path}"))?
+    } else {
+        MmIndex::build(fasta_iter(path)?, opts)
+    };
+    if idx.contigs.is_empty() {
         bail!("no sequences found in {path}");
     }
-    Ok(out)
+    Ok(idx)
 }
 
 fn cmd_index(a: IndexArgs) -> Result<()> {
-    if a.s >= a.k {
-        bail!("s ({}) must be < k ({})", a.s, a.k);
-    }
-    if a.bits > 64 {
-        bail!("bits ({}) must be <= 64", a.bits);
-    }
-    let records = read_fasta_records(&a.reference)?;
-    let n_contigs = records.len();
-    let total_bp: usize = records.iter().map(|(_, s)| s.len()).sum();
-
-    let params = IndexParams {
-        window: a.window,
-        step: a.step,
-        seed: SeedParams { k: a.k, s: a.s, entropy_min: a.entropy },
-        ann: AnnParams {
-            dim: a.dim,
-            tables: a.tables,
-            bits: a.bits,
-            probe_radius: a.probe,
-            seed: a.seed,
-        },
-        embed_seed: a.seed,
-    };
-
+    configure_threads(a.threads);
     let t = Instant::now();
-    let index = WaveIndex::build(records, params);
-    let n_win = index.n_windows();
-    index.save(&a.out).with_context(|| format!("writing {}", a.out))?;
-    let dt = t.elapsed();
-
+    let idx = build_index(&a.reference, a.k, a.w, a.build_mpairs)?;
+    idx.save(&a.out).with_context(|| format!("writing {}", a.out))?;
+    let total: u64 = idx.contigs.iter().map(|c| c.len).sum();
     eprintln!(
-        "indexed {n_contigs} contig(s), {total_bp} bp -> {n_win} windows in {:.2}s\nwrote {}",
-        dt.as_secs_f64(),
+        "[wave] indexed {} contig(s), {} bp: {} minimizers ({} distinct), {:.1} MB resident, {:.2}s -> {}",
+        idx.contigs.len(),
+        total,
+        idx.n_pos(),
+        idx.n_keys(),
+        idx.heap_bytes() as f64 / 1e6,
+        t.elapsed().as_secs_f64(),
         a.out
     );
     Ok(())
 }
 
 // ---------------------------------------------------------------------------
-// shared alignment options
+// shared mapping options
 // ---------------------------------------------------------------------------
 
-#[derive(Copy, Clone, PartialEq, Eq, ValueEnum, Debug)]
-enum Preset {
-    /// Short, low-divergence reads (Illumina-like).
-    Short,
-    /// Long, higher-divergence reads (ONT/PacBio-like).
-    Long,
-}
-
-#[derive(Args)]
+#[derive(Args, Clone)]
 struct RefSource {
-    /// Prebuilt index (.wavx). Mutually exclusive with --reference.
+    /// Prebuilt index (.wav2).
     #[arg(short = 'x', long)]
     index: Option<String>,
-    /// Reference FASTA to index in memory (slower startup). Used if --index absent.
+    /// Reference FASTA (index built in memory).
     #[arg(short = 'r', long)]
     reference: Option<String>,
 }
 
-#[derive(Args)]
-struct Tuning {
-    /// Parameter preset.
-    #[arg(long, value_enum, default_value_t = Preset::Short)]
-    preset: Preset,
-    /// Worker threads (0 = all logical cores).
+#[derive(Args, Clone)]
+pub(crate) struct MapArgs {
+    /// Preset: ont (raw nanopore), ont-hq (Q20+/polished nanopore), hifi (PacBio HiFi), sr (Illumina).
+    #[arg(short = 'p', long, default_value = "ont")]
+    pub preset: String,
+    /// Threads (0 = all cores).
     #[arg(short = 't', long, default_value_t = 0)]
     threads: usize,
-    /// Match reward (positive).
-    #[arg(short = 'A', long, default_value_t = 2)]
-    match_reward: i32,
-    /// Mismatch penalty (positive cost).
-    #[arg(short = 'B', long, default_value_t = 4)]
-    mismatch: i32,
-    /// Gap-open penalty (positive cost).
-    #[arg(short = 'O', long, default_value_t = 6)]
-    gap_open: i32,
-    /// Gap-extend penalty (positive cost).
-    #[arg(short = 'E', long, default_value_t = 2)]
-    gap_extend: i32,
-    /// Candidate loci taken into wavefront alignment (overrides preset).
+    /// Secondary alignments to report per read.
+    #[arg(short = 'N', long, default_value_t = 0)]
+    pub best_n: usize,
+    /// Repetitive-minimizer fraction to ignore (overrides preset).
+    #[arg(short = 'f', long)]
+    pub occ_frac: Option<f64>,
+    /// Minimum chaining score (overrides preset).
+    #[arg(short = 'm', long)]
+    pub min_chain_score: Option<i32>,
+    /// Z-drop (overrides preset).
+    #[arg(short = 'z', long)]
+    pub zdrop: Option<i32>,
+    /// Max predecessors examined per anchor in chaining (overrides preset).
     #[arg(long)]
-    top_k: Option<usize>,
-    /// Max ANN hits per read tile (overrides preset).
-    #[arg(long)]
-    max_hits: Option<usize>,
-    /// Diagonal chaining bandwidth in bp (overrides preset).
-    #[arg(long)]
-    band: Option<usize>,
-    /// Minimum informative seeds in a tile before it is queried.
+    pub max_iter: Option<usize>,
+    /// Megabases per batch sent to a HydraMPP node (and per `count` batch).
+    #[arg(long, default_value_t = 8)]
+    batch_mb: usize,
+    /// Megabases of reads in flight per mapping thread, from reading to writing
+    /// (local `align`; bounds memory).
     #[arg(long, default_value_t = 1)]
-    min_seeds: usize,
-    /// Max alignment cost as a fraction of read_len*mismatch (overrides preset).
-    #[arg(long)]
-    max_div: Option<f32>,
-    /// Report secondary alignments.
-    #[arg(long, default_value_t = false)]
-    secondary: bool,
-    /// Emit =/X CIGAR ops instead of collapsing to M.
-    #[arg(long, default_value_t = false)]
-    eqx: bool,
+    inflight_mb: usize,
+    /// k for an in-memory index built from -r.
+    #[arg(short = 'k', default_value_t = 15)]
+    k: usize,
+    /// w for an in-memory index built from -r.
+    #[arg(short = 'w', default_value_t = 10)]
+    w: usize,
 }
 
-impl Tuning {
-    fn align_params(&self) -> AlignParams {
-        // Preset baselines, then per-flag overrides.
-        let (top_k, max_hits, band, max_div) = match self.preset {
-            Preset::Short => (5usize, 8usize, 256usize, 0.10f32),
-            Preset::Long => (8usize, 32usize, 2000usize, 0.25f32),
-        };
-        AlignParams {
-            pen: Penalties {
-                mismatch: self.mismatch,
-                gap_open: self.gap_open,
-                gap_extend: self.gap_extend,
-            },
-            match_reward: self.match_reward,
-            top_k: self.top_k.unwrap_or(top_k),
-            max_hits: self.max_hits.unwrap_or(max_hits),
-            band: self.band.unwrap_or(band),
-            min_tile_seeds: self.min_seeds,
-            report_secondary: self.secondary,
-            max_div: self.max_div.unwrap_or(max_div),
+impl MapArgs {
+    pub(crate) fn opts(&self) -> Result<MapOpts> {
+        let mut o = MapOpts::preset_tuned(&self.preset)
+            .with_context(|| format!("unknown preset '{}' (ont, ont-hq, hifi, sr)", self.preset))?;
+        o.best_n = self.best_n;
+        if let Some(f) = self.occ_frac {
+            o.occ_frac = f;
         }
-    }
-}
-
-fn configure_threads(threads: usize) {
-    if threads > 0 {
-        // Best-effort; ignore error if a global pool is already installed.
-        let _ = rayon::ThreadPoolBuilder::new().num_threads(threads).build_global();
-    }
-}
-
-fn load_or_build_index(src: &RefSource) -> Result<WaveIndex> {
-    match (&src.index, &src.reference) {
-        (Some(x), _) => WaveIndex::load(x).with_context(|| format!("loading index {x}")),
-        (None, Some(r)) => {
-            let records = read_fasta_records(r)?;
-            eprintln!("building in-memory index from {r} (use `wave index` to cache)…");
-            Ok(WaveIndex::build(records, IndexParams::default()))
+        if let Some(m) = self.min_chain_score {
+            o.min_chain_score = m;
         }
-        (None, None) => bail!("provide either --index/-x or --reference/-r"),
-    }
-}
-
-fn ref_seqs(index: &WaveIndex) -> Vec<RefSeq> {
-    index
-        .contigs
-        .iter()
-        .map(|c| RefSeq { name: c.name.clone(), len: c.len })
-        .collect()
-}
-
-/// Output sink: SAM text or binary BAM, over an owned boxed writer.
-enum Sink {
-    Sam { w: Box<dyn Write>, eqx: bool },
-    Bam(Box<BamWriter<Box<dyn Write>>>),
-}
-
-impl Sink {
-    fn write_read(
-        &mut self,
-        qname: &str,
-        aln: &ReadAlignment,
-        seq: &[u8],
-        qual: Option<&Vec<u8>>,
-        refs: &[RefSeq],
-    ) -> io::Result<()> {
-        match self {
-            Sink::Sam { w, eqx } => sam::write_read(w, qname, aln, seq, qual, refs, *eqx),
-            Sink::Bam(b) => b.write_read(qname, aln, seq, qual, refs),
+        if let Some(z) = self.zdrop {
+            o.zdrop = z;
         }
-    }
-    fn finish(self) -> io::Result<()> {
-        match self {
-            Sink::Sam { mut w, .. } => w.flush(),
-            Sink::Bam(b) => {
-                b.finish()?;
-                Ok(())
-            }
+        if let Some(x) = self.max_iter {
+            o.max_iter = x;
         }
+        Ok(o)
     }
 }
 
-fn open_writer(out: Option<&str>) -> Result<Box<dyn Write>> {
-    match out {
-        None | Some("-") => Ok(Box::new(BufWriter::new(io::stdout()))),
-        Some(p) => Ok(Box::new(BufWriter::new(
-            File::create(p).with_context(|| format!("creating {p}"))?,
-        ))),
+pub(crate) fn load_index(src: &RefSource, k: usize, w: usize) -> Result<()> {
+    if INDEX.get().is_some() {
+        return Ok(());
+    }
+    let t = Instant::now();
+    let idx = match (&src.index, &src.reference) {
+        (Some(x), _) => MmIndex::load(x).with_context(|| format!("loading index {x} (build it with `wave index`)"))?,
+        (None, Some(r)) => build_index(r, k, w, DEFAULT_BUILD_MPAIRS)?,
+        (None, None) => bail!("provide --index/-x or --reference/-r"),
+    };
+    eprintln!(
+        "[wave] index ready: {} contig(s), {} minimizers, {:.1} MB, {:.2}s",
+        idx.contigs.len(),
+        idx.n_pos(),
+        idx.heap_bytes() as f64 / 1e6,
+        t.elapsed().as_secs_f64()
+    );
+    let _ = INDEX.set(idx);
+    Ok(())
+}
+
+pub(crate) fn init_mapper(opts: MapOpts) -> &'static Mapper<'static> {
+    MAPPER.get_or_init(|| Mapper::new(INDEX.get().expect("index loaded"), opts))
+}
+
+/// One batch of reads.
+#[derive(Default)]
+pub(crate) struct Batch {
+    pub names: Vec<String>,
+    pub seqs: Vec<Vec<u8>>,
+    pub quals: Vec<Vec<u8>>, // empty = no qualities (FASTA)
+}
+
+impl Batch {
+    fn len(&self) -> usize {
+        self.seqs.len()
     }
 }
 
-fn build_sink(out: Option<&str>, bam: bool, eqx: bool, refs: &[RefSeq], cl: &str) -> Result<Sink> {
-    let w = open_writer(out)?;
-    if bam {
-        // Header text mirrors the SAM header.
-        let mut htext = Vec::new();
-        sam::write_header(&mut htext, refs, cl)?;
-        let header = String::from_utf8(htext).expect("header is ascii");
-        let bw = BamWriter::new(w, refs, &header, eqx)?;
-        Ok(Sink::Bam(Box::new(bw)))
-    } else {
-        let mut w = w;
-        sam::write_header(&mut w, refs, cl)?;
-        Ok(Sink::Sam { w, eqx })
-    }
-}
-
-/// Align one batch of sequences in parallel (order-preserving).
-fn align_batch(
-    exec: &RayonExecutor,
-    index: &WaveIndex,
-    ap: &AlignParams,
-    seqs: &[Vec<u8>],
-) -> Vec<ReadAlignment> {
-    let idx: Vec<usize> = (0..seqs.len()).collect();
-    exec.map(idx, |i| align_read(index, &seqs[i], ap))
-}
-
-/// Drive the per-read alignment loop over all `reads` files in bounded batches.
-/// `on_read` receives each (qname, alignment, seq, qual) in input order.
-fn run_alignment<F>(
-    index: &WaveIndex,
-    reads: &[String],
-    ap: &AlignParams,
-    mut on_read: F,
-) -> Result<(u64, u64)>
-where
-    F: FnMut(&str, &ReadAlignment, &[u8], Option<&Vec<u8>>) -> Result<()>,
-{
-    let exec = RayonExecutor;
-    let mut total = 0u64;
-    let mut mapped = 0u64;
-
-    for path in reads {
-        let reader =
-            FastxReader::from_path(path).with_context(|| format!("opening reads {path}"))?;
-        let mut names: Vec<String> = Vec::with_capacity(BATCH);
-        let mut seqs: Vec<Vec<u8>> = Vec::with_capacity(BATCH);
-        let mut quals: Vec<Option<Vec<u8>>> = Vec::with_capacity(BATCH);
-
-        for rec in reader {
-            let rec = rec?;
-            names.push(rec.name().to_string());
-            seqs.push(rec.seq);
-            quals.push(rec.qual);
-            if seqs.len() >= BATCH {
-                let results = align_batch(&exec, index, ap, &seqs);
-                for i in 0..seqs.len() {
-                    total += 1;
-                    if results[i].mapped {
+/// Map a batch with rayon and render records; returns (bytes, mapped reads).
+pub(crate) fn map_batch(m: &Mapper<'_>, b: &Batch, fmt: &FmtOpts, bam: bool) -> (Vec<u8>, u64) {
+    const CH: usize = 16;
+    let contigs = &m.idx.contigs;
+    let parts: Vec<(Vec<u8>, u64)> = (0..b.len().div_ceil(CH))
+        .into_par_iter()
+        .map(|c| {
+            let mut out = Vec::new();
+            let mut mapped = 0u64;
+            SCRATCH.with(|s| {
+                let mut s = s.borrow_mut();
+                for i in c * CH..((c + 1) * CH).min(b.len()) {
+                    let rm = m.map(&b.seqs[i], &mut s);
+                    if !rm.alns.is_empty() {
                         mapped += 1;
                     }
-                    on_read(&names[i], &results[i], &seqs[i], quals[i].as_ref())?;
+                    let q = if b.quals[i].is_empty() { None } else { Some(&b.quals[i][..]) };
+                    if bam {
+                        rec::bam_read(&mut out, b.names[i].as_bytes(), &b.seqs[i], q, &rm, contigs, fmt);
+                    } else {
+                        rec::sam_read(&mut out, b.names[i].as_bytes(), &b.seqs[i], q, &rm, contigs, fmt);
+                    }
                 }
-                names.clear();
-                seqs.clear();
-                quals.clear();
-            }
-        }
-        if !seqs.is_empty() {
-            let results = align_batch(&exec, index, ap, &seqs);
-            for i in 0..seqs.len() {
-                total += 1;
-                if results[i].mapped {
-                    mapped += 1;
-                }
-                on_read(&names[i], &results[i], &seqs[i], quals[i].as_ref())?;
-            }
-        }
+            });
+            (out, mapped)
+        })
+        .collect();
+    let total: usize = parts.iter().map(|p| p.0.len()).sum();
+    let mut out = Vec::with_capacity(total);
+    let mut mapped = 0;
+    for (p, n) in parts {
+        out.extend_from_slice(&p);
+        mapped += n;
     }
-    Ok((total, mapped))
+    (out, mapped)
+}
+
+/// Map a small chunk on the current thread and render its records.
+fn map_chunk(m: &Mapper<'_>, b: &Batch, fmt: &FmtOpts, bam: bool) -> (Vec<u8>, u64) {
+    let contigs = &m.idx.contigs;
+    let mut out = Vec::new();
+    let mut mapped = 0u64;
+    SCRATCH.with(|s| {
+        let mut s = s.borrow_mut();
+        for i in 0..b.len() {
+            let rm = m.map(&b.seqs[i], &mut s);
+            if !rm.alns.is_empty() {
+                mapped += 1;
+            }
+            let q = if b.quals[i].is_empty() { None } else { Some(&b.quals[i][..]) };
+            if bam {
+                rec::bam_read(&mut out, b.names[i].as_bytes(), &b.seqs[i], q, &rm, contigs, fmt);
+            } else {
+                rec::sam_read(&mut out, b.names[i].as_bytes(), &b.seqs[i], q, &rm, contigs, fmt);
+            }
+        }
+    });
+    (out, mapped)
+}
+
+/// One mapped chunk on its way to the writer: sequence number, rendered
+/// records, reads, mapped reads, bases.
+type Done = (u64, Vec<u8>, u64, u64, usize);
+
+/// Map reads through a windowed pipeline. A reader thread cuts the input into
+/// chunks of ≤ 64 kb (≤ 512 reads); each chunk is mapped on the rayon pool as soon
+/// as it arrives; a writer thread puts rendered chunks back in input order. At
+/// most `budget` bases (plus one chunk) are in flight between reading and
+/// writing, so memory does not grow with the input or the batch, and no worker
+/// waits for the slowest read of a batch. Returns (reads, mapped reads).
+fn map_windowed(m: &'static Mapper<'static>, reads: Vec<String>, budget: usize, fmt: FmtOpts, bam: bool, sink: Sink) -> Result<(u64, u64)> {
+    let (rx, reader) = spawn_reader(reads, 64 << 10, 512, 4);
+    let (dtx, drx) = mpsc::channel::<Done>();
+    let (ftx, frx) = mpsc::channel::<usize>();
+    let writer = std::thread::spawn(move || -> io::Result<(u64, u64)> {
+        let mut sink = sink;
+        let mut waiting: std::collections::BTreeMap<u64, Done> = std::collections::BTreeMap::new();
+        let (mut next, mut total, mut mapped) = (0u64, 0u64, 0u64);
+        for d in drx {
+            waiting.insert(d.0, d);
+            while let Some((_, bytes, n, nm, bases)) = waiting.remove(&next) {
+                sink.write(&bytes)?;
+                total += n;
+                mapped += nm;
+                next += 1;
+                // The dispatcher may already have stopped; nothing to tell it then.
+                let _ = ftx.send(bases);
+            }
+        }
+        sink.finish()?;
+        Ok((total, mapped))
+    });
+    let fmt = std::sync::Arc::new(fmt);
+    let (mut inflight, mut seq) = (0usize, 0u64);
+    'dispatch: for b in rx {
+        let bases = b.seqs.iter().map(|s| s.len()).sum::<usize>().max(1);
+        while let Ok(f) = frx.try_recv() {
+            inflight -= f;
+        }
+        while inflight > 0 && inflight + bases > budget {
+            match frx.recv() {
+                Ok(f) => inflight -= f,
+                // The writer stopped (a write failed): its error is reported below.
+                Err(_) => break 'dispatch,
+            }
+        }
+        inflight += bases;
+        let (dtx, fmt) = (dtx.clone(), fmt.clone());
+        let id = seq;
+        rayon::spawn(move || {
+            let (bytes, nm) = map_chunk(m, &b, &fmt, bam);
+            let _ = dtx.send((id, bytes, b.len() as u64, nm, bases));
+        });
+        seq += 1;
+    }
+    drop(dtx);
+    let res = writer.join().map_err(|_| anyhow::anyhow!("writer thread panicked"))?;
+    reader.join().map_err(|_| anyhow::anyhow!("reader thread panicked"))??;
+    Ok(res?)
+}
+
+/// Spawn a reader thread producing batches of ≈`batch_bases` bases (at most
+/// `max_reads` reads); `depth` finished batches may wait in the channel.
+pub(crate) fn spawn_reader(
+    reads: Vec<String>,
+    batch_bases: usize,
+    max_reads: usize,
+    depth: usize,
+) -> (mpsc::Receiver<Batch>, std::thread::JoinHandle<Result<()>>) {
+    let (tx, rx) = mpsc::sync_channel::<Batch>(depth);
+    let h = std::thread::spawn(move || -> Result<()> {
+        let mut b = Batch::default();
+        let mut bases = 0usize;
+        for path in &reads {
+            let rd = FastxReader::from_path(path).with_context(|| format!("opening reads {path}"))?;
+            for rec in rd {
+                let rec = rec.with_context(|| format!("reading {path}"))?;
+                let mut seq = rec.seq;
+                seq.make_ascii_uppercase();
+                bases += seq.len();
+                b.names.push(rec.id.split_whitespace().next().unwrap_or("").to_string());
+                b.seqs.push(seq);
+                b.quals.push(rec.qual.unwrap_or_default());
+                if bases >= batch_bases || b.len() >= max_reads {
+                    if tx.send(std::mem::take(&mut b)).is_err() {
+                        return Ok(());
+                    }
+                    bases = 0;
+                }
+            }
+        }
+        if b.len() > 0 {
+            let _ = tx.send(b);
+        }
+        Ok(())
+    });
+    (rx, h)
 }
 
 // ---------------------------------------------------------------------------
 // align
 // ---------------------------------------------------------------------------
 
-#[derive(Args)]
-struct AlignArgs {
+#[derive(Args, Clone)]
+pub(crate) struct AlignArgs {
     #[command(flatten)]
     src: RefSource,
-    /// One or more read files (FASTA/FASTQ, optionally gzipped).
-    #[arg(required = true)]
+    /// Read files (FASTA/FASTQ, optionally gzipped).
     reads: Vec<String>,
-    /// Output path (default stdout). With --bam a path is recommended.
+    /// Output path (default stdout).
     #[arg(short = 'o', long)]
     out: Option<String>,
     /// Write BAM instead of SAM.
     #[arg(long, default_value_t = false)]
-    bam: bool,
+    pub bam: bool,
+    /// Emit =/X CIGAR operators instead of M.
+    #[arg(long, default_value_t = false)]
+    pub eqx: bool,
+    /// Read-group header line (e.g. '@RG\tID:run1\tSM:s1'); its ID is attached to every record.
+    #[arg(short = 'R', long)]
+    pub rg: Option<String>,
+    /// Run batches through HydraMPP on this machine (multi-node with --hydra-host /
+    /// --hydra-client HOST / --hydra-slurm NODELIST, which imply HydraMPP mode).
+    #[arg(long, default_value_t = false)]
+    hydra: bool,
     #[command(flatten)]
-    tuning: Tuning,
+    pub map: MapArgs,
+}
+
+pub(crate) fn fmt_opts(a: &AlignArgs) -> Result<(FmtOpts, Option<String>)> {
+    let (rg_id, rg_line) = match &a.rg {
+        None => (None, None),
+        Some(line) => {
+            let line = line.replace("\\t", "\t");
+            if !line.starts_with("@RG") {
+                bail!("--rg must start with @RG");
+            }
+            let id = line
+                .split('\t')
+                .find_map(|f| f.strip_prefix("ID:"))
+                .context("--rg needs an ID: field")?
+                .to_string();
+            (Some(id), Some(line))
+        }
+    };
+    Ok((FmtOpts { eqx: a.eqx, rg: rg_id }, rg_line))
+}
+
+/// Output sink fed by the writer thread.
+pub(crate) enum Sink {
+    Sam(Box<dyn Write + Send>),
+    Bam(Box<BamWriter<Box<dyn Write + Send>>>),
+}
+
+impl Sink {
+    pub(crate) fn open(out: Option<&str>, bam: bool, header: &str, contigs: &[wave_core::mmidx::Contig]) -> Result<Sink> {
+        let w: Box<dyn Write + Send> = match out {
+            None | Some("-") => Box::new(BufWriter::with_capacity(1 << 20, io::stdout())),
+            Some(p) => Box::new(BufWriter::with_capacity(1 << 20, File::create(p).with_context(|| format!("creating {p}"))?)),
+        };
+        if bam {
+            let refs: Vec<RefSeq> = contigs.iter().map(|c| RefSeq { name: c.name.clone(), len: c.len as usize }).collect();
+            Ok(Sink::Bam(Box::new(BamWriter::new(w, &refs, header, false)?)))
+        } else {
+            let mut w = w;
+            w.write_all(header.as_bytes())?;
+            Ok(Sink::Sam(w))
+        }
+    }
+    pub(crate) fn write(&mut self, bytes: &[u8]) -> io::Result<()> {
+        match self {
+            Sink::Sam(w) => w.write_all(bytes),
+            Sink::Bam(b) => b.write_raw(bytes),
+        }
+    }
+    pub(crate) fn finish(self) -> io::Result<()> {
+        match self {
+            Sink::Sam(mut w) => w.flush(),
+            Sink::Bam(b) => {
+                let mut w = b.finish()?;
+                w.flush()
+            }
+        }
+    }
+}
+
+fn command_line() -> String {
+    std::env::args().collect::<Vec<_>>().join(" ")
 }
 
 fn cmd_align(a: AlignArgs) -> Result<()> {
-    configure_threads(a.tuning.threads);
-    let index = load_or_build_index(&a.src)?;
-    let refs = ref_seqs(&index);
-    let ap = a.tuning.align_params();
-    let cl = format!("wave align (preset {})", preset_name(a.tuning.preset));
-
-    let mut sink = build_sink(a.out.as_deref(), a.bam, a.tuning.eqx, &refs, &cl)?;
+    if a.reads.is_empty() {
+        bail!("no read files given");
+    }
+    configure_threads(a.map.threads);
+    let opts = a.map.opts()?;
+    load_index(&a.src, a.map.k, a.map.w)?;
+    let m = init_mapper(opts);
+    let (fmt, rg_line) = fmt_opts(&a)?;
+    let header = rec::sam_header(&m.idx.contigs, &command_line(), rg_line.as_deref());
+    let sink = Sink::open(a.out.as_deref(), a.bam, &header, &m.idx.contigs)?;
     let t = Instant::now();
-    let (total, mapped) = run_alignment(&index, &a.reads, &ap, |q, aln, seq, qual| {
-        sink.write_read(q, aln, seq, qual, &refs)?;
-        Ok(())
-    })?;
-    sink.finish()?;
-    let dt = t.elapsed();
+    let budget = (a.map.inflight_mb.max(1) << 20) * rayon::current_num_threads().max(1);
+    let (total, mapped) = map_windowed(m, a.reads.clone(), budget, fmt, a.bam, sink)?;
+    if std::env::var_os("WAVE_PROF").is_some() {
+        for (i, n) in wave_core::mapper::PROF_NAMES.iter().enumerate() {
+            let v = wave_core::mapper::PROF[i].load(std::sync::atomic::Ordering::Relaxed);
+            eprintln!("[prof] {:<12} {:8.3}s (thread-summed)", n, v as f64 / 1e9);
+        }
+        eprintln!(
+            "[prof] anchors {}  chain-iterations {}",
+            wave_core::mapper::NANCH.load(std::sync::atomic::Ordering::Relaxed),
+            wave_core::mapper::NITER.load(std::sync::atomic::Ordering::Relaxed)
+        );
+        for (i, lab) in ["<32", "32-127", "128-511", "512-2047", ">=2048"].iter().enumerate() {
+            let n = wave_core::mapper::GAPN[i].load(std::sync::atomic::Ordering::Relaxed);
+            let c = wave_core::mapper::GAPH[i].load(std::sync::atomic::Ordering::Relaxed);
+            eprintln!("[gap] {:>9}  dp-calls {:>9}  cells {:>12}", lab, n, c);
+        }
+    }
     eprintln!(
-        "aligned {total} reads ({mapped} mapped, {:.1}%) in {:.2}s",
-        if total > 0 { 100.0 * mapped as f64 / total as f64 } else { 0.0 },
-        dt.as_secs_f64()
+        "[wave] {} reads, {} mapped ({:.2}%), preset {}, repeat occ>{} masked, {:.2}s",
+        total,
+        mapped,
+        100.0 * mapped as f64 / total.max(1) as f64,
+        a.map.preset,
+        m.max_occ(),
+        t.elapsed().as_secs_f64()
     );
     Ok(())
-}
-
-fn preset_name(p: Preset) -> &'static str {
-    match p {
-        Preset::Short => "short",
-        Preset::Long => "long",
-    }
 }
 
 // ---------------------------------------------------------------------------
@@ -447,7 +594,7 @@ fn preset_name(p: Preset) -> &'static str {
 struct CountArgs {
     #[command(flatten)]
     src: RefSource,
-    /// One or more read files.
+    /// Read files.
     #[arg(required = true)]
     reads: Vec<String>,
     /// Output TSV (default stdout).
@@ -460,15 +607,47 @@ struct CountArgs {
     #[arg(long)]
     bed: Option<String>,
     #[command(flatten)]
-    tuning: Tuning,
+    map: MapArgs,
+}
+
+/// Adapt a v2 mapping to the legacy record the counters consume.
+fn legacy(rm: &ReadMap) -> ReadAlignment {
+    match rm.alns.iter().find(|a| a.kind == Kind::Primary) {
+        None => ReadAlignment::default(),
+        Some(p) => {
+            let mut cig = Vec::new();
+            if p.qs > 0 {
+                cig.push(wave_core::cigar::CigarOp::new(b'S', p.qs as u32));
+            }
+            cig.extend_from_slice(&p.cigar);
+            if p.qe < rm.qlen {
+                cig.push(wave_core::cigar::CigarOp::new(b'S', (rm.qlen - p.qe) as u32));
+            }
+            ReadAlignment {
+                mapped: true,
+                primary: Some(AlnHit {
+                    contig: p.contig,
+                    pos: p.pos as usize,
+                    strand_rc: p.rev,
+                    mapq: p.mapq,
+                    cigar: cig,
+                    nm: p.nm,
+                    score: p.score,
+                    cost: 0,
+                    secondary: false,
+                }),
+                secondaries: Vec::new(),
+            }
+        }
+    }
 }
 
 fn cmd_count(a: CountArgs) -> Result<()> {
-    configure_threads(a.tuning.threads);
-    let index = load_or_build_index(&a.src)?;
-    let refs = ref_seqs(&index);
-    let ap = a.tuning.align_params();
-
+    configure_threads(a.map.threads);
+    let opts = a.map.opts()?;
+    load_index(&a.src, a.map.k, a.map.w)?;
+    let m = init_mapper(opts);
+    let refs: Vec<RefSeq> = m.idx.contigs.iter().map(|c| RefSeq { name: c.name.clone(), len: c.len as usize }).collect();
     if a.gff.is_some() && a.bed.is_some() {
         bail!("provide only one of --gff or --bed");
     }
@@ -479,27 +658,36 @@ fn cmd_count(a: CountArgs) -> Result<()> {
     } else {
         None
     };
-
     let mut contig = ContigCounts::new();
     let mut feat = features.map(FeatureCounts::new);
-
     let t = Instant::now();
-    let (total, mapped) = run_alignment(&index, &a.reads, &ap, |_q, aln, _seq, _qual| {
-        contig.add(aln);
-        if let Some(fc) = feat.as_mut() {
-            fc.add(aln, &refs);
+    let (rx, reader) = spawn_reader(a.reads.clone(), a.map.batch_mb.max(1) << 20, 200_000, 2);
+    let mut total = 0u64;
+    for b in rx {
+        let res: Vec<ReadAlignment> = b
+            .seqs
+            .par_iter()
+            .map(|s| SCRATCH.with(|sc| legacy(&m.map(s, &mut sc.borrow_mut()))))
+            .collect();
+        for r in &res {
+            contig.add(r);
+            if let Some(fc) = feat.as_mut() {
+                fc.add(r, &refs);
+            }
         }
-        Ok(())
-    })?;
-
-    let mut w = open_writer(a.out.as_deref())?;
+        total += b.len() as u64;
+    }
+    reader.join().map_err(|_| anyhow::anyhow!("reader thread panicked"))??;
+    let mut w: Box<dyn Write> = match a.out.as_deref() {
+        None | Some("-") => Box::new(BufWriter::new(io::stdout())),
+        Some(p) => Box::new(BufWriter::new(File::create(p)?)),
+    };
     match feat.as_ref() {
         Some(fc) => fc.write_tsv(&mut w)?,
         None => contig.write_tsv(&mut w, &refs)?,
     }
     w.flush()?;
-    let dt = t.elapsed();
-    eprintln!("counted {total} reads ({mapped} mapped) in {:.2}s", dt.as_secs_f64());
+    eprintln!("[wave] counted {total} reads in {:.2}s", t.elapsed().as_secs_f64());
     Ok(())
 }
 
@@ -551,39 +739,9 @@ fn cmd_gpu(a: GpuArgs) -> Result<()> {
         checksum
     );
 
-    #[cfg(feature = "cuda")]
-    {
-        match wave_gpu::GpuHammer::new() {
-            Ok(g) => {
-                let t = Instant::now();
-                match g.batch(&query, &refs, words) {
-                    Ok(gpu) => {
-                        let gpu_dt = t.elapsed();
-                        let agree = gpu == cpu;
-                        eprintln!(
-                            "GPU : {:.3}s  ({:.1} M rows/s)  matches CPU: {}",
-                            gpu_dt.as_secs_f64(),
-                            a.n as f64 / gpu_dt.as_secs_f64() / 1e6,
-                            agree
-                        );
-                        if !agree {
-                            bail!("GPU/CPU mismatch");
-                        }
-                    }
-                    Err(e) => eprintln!("GPU launch failed ({e}); CPU result stands"),
-                }
-            }
-            Err(e) => eprintln!("no CUDA device ({e}); CPU result stands"),
-        }
-    }
-    #[cfg(not(feature = "cuda"))]
-    {
-        eprintln!("(built without --features cuda; CPU only)");
-    }
     Ok(())
 }
 
-// ---------------------------------------------------------------------------
 
 fn banner() {
     eprintln!(
@@ -593,23 +751,127 @@ fn banner() {
  ██║ █╗ ██║███████║██║   ██║█████╗
  ██║███╗██║██╔══██║╚██╗ ██╔╝██╔══╝
  ╚███╔███╔╝██║  ██║ ╚████╔╝ ███████╗
-  ╚══╝╚══╝ ╚═╝  ╚═╝  ╚═══╝  ╚══════╝   🌊
-  HDC-anchored wavefront aligner · pure Rust · RAW Lab
-"#
+  ╚══╝╚══╝ ╚═╝  ╚═╝  ╚═══╝  ╚══════╝   🌊  v{}
+  minimizer-chained read mapper · pure Rust · RAW Lab
+"#,
+        env!("CARGO_PKG_VERSION")
     );
 }
 
 fn main() {
-    banner();
-    let cli = Cli::parse();
+    let raw: Vec<String> = std::env::args().collect();
+    let quiet = raw.iter().any(|a| a == "--quiet" || a == "-q");
+    let raw: Vec<String> = raw.into_iter().filter(|a| a != "--quiet" && a != "-q").collect();
+    if !quiet {
+        banner();
+    }
+    // HydraMPP flags are stripped before clap sees the command line.
+    #[cfg(feature = "hydra")]
+    let (hcfg, args) = hydra::split_args(raw);
+    #[cfg(not(feature = "hydra"))]
+    let args = raw;
+    let cli = Cli::parse_from(args);
     let r = match cli.cmd {
         Cmd::Index(a) => cmd_index(a),
-        Cmd::Align(a) => cmd_align(a),
+        Cmd::Align(a) => {
+            #[cfg(feature = "hydra")]
+            {
+                if a.hydra || hcfg.is_some() {
+                    hydra::cmd_align_hydra(a, hcfg)
+                } else {
+                    cmd_align(a)
+                }
+            }
+            #[cfg(not(feature = "hydra"))]
+            {
+                if a.hydra {
+                    Err(anyhow::anyhow!("this build has no HydraMPP support (rebuild with --features hydra)"))
+                } else {
+                    cmd_align(a)
+                }
+            }
+        }
         Cmd::Count(a) => cmd_count(a),
         Cmd::Gpu(a) => cmd_gpu(a),
     };
     if let Err(e) = r {
         eprintln!("error: {e:#}");
         std::process::exit(1);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn synth(len: usize, seed: u64) -> Vec<u8> {
+        let mut z = seed;
+        (0..len)
+            .map(|_| {
+                z = z.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
+                b"ACGT"[(z >> 33) as usize & 3]
+            })
+            .collect()
+    }
+
+    fn revcomp(s: &[u8]) -> Vec<u8> {
+        s.iter()
+            .rev()
+            .map(|&c| match c {
+                b'A' => b'T',
+                b'C' => b'G',
+                b'G' => b'C',
+                _ => b'A',
+            })
+            .collect()
+    }
+
+    /// The windowed pipeline writes exactly what mapping every read in one pass
+    /// writes, in input order, however small the window (here a few chunks).
+    #[test]
+    fn windowed_pipeline_matches_single_pass_in_order() {
+        let g = synth(300_000, 7);
+        let idx: &'static MmIndex = Box::leak(Box::new(MmIndex::build(vec![("c".into(), g.clone())], BuildOpts::default())));
+        let m: &'static Mapper<'static> = Box::leak(Box::new(Mapper::new(idx, MapOpts::preset("ont").unwrap())));
+        let dir = std::env::temp_dir().join(format!("wave_window_test_{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let fq = dir.join("r.fq");
+        let mut b = Batch::default();
+        let mut text = Vec::new();
+        for i in 0..1200usize {
+            // short, long, reverse-strand and unmappable reads, interleaved
+            let len = [150, 4000, 900, 12_000][i % 4];
+            let st = (i * 7919) % (g.len() - len);
+            let mut r = g[st..st + len].to_vec();
+            if i % 3 == 0 {
+                r = revcomp(&r);
+            }
+            if i % 10 == 9 {
+                r = synth(len, 1000 + i as u64);
+            }
+            let name = format!("r{i}");
+            text.extend_from_slice(format!("@{name}\n").as_bytes());
+            text.extend_from_slice(&r);
+            text.extend_from_slice(b"\n+\n");
+            text.extend(std::iter::repeat(b'I').take(r.len()));
+            text.push(b'\n');
+            b.names.push(name);
+            b.quals.push(vec![b'I'; r.len()]);
+            b.seqs.push(r);
+        }
+        std::fs::write(&fq, &text).unwrap();
+        let fmt = FmtOpts::default();
+        let header = rec::sam_header(&idx.contigs, "test", None);
+        let (want, want_mapped) = map_chunk(m, &b, &fmt, false);
+        for budget in [20_000usize, 1 << 20, 64 << 20] {
+            let out = dir.join(format!("o{budget}.sam"));
+            let sink = Sink::open(Some(out.to_str().unwrap()), false, &header, &idx.contigs).unwrap();
+            let (n, mapped) = map_windowed(m, vec![fq.to_str().unwrap().to_string()], budget, fmt.clone(), false, sink).unwrap();
+            let got = std::fs::read(&out).unwrap();
+            assert_eq!((n, mapped), (1200, want_mapped), "budget {budget}");
+            assert!(got[..header.len()] == *header.as_bytes(), "budget {budget}: header");
+            assert!(got[header.len()..] == want[..], "budget {budget}: records differ from a single pass");
+        }
+        std::fs::remove_dir_all(&dir).unwrap();
     }
 }

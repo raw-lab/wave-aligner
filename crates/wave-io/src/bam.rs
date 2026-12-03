@@ -132,7 +132,7 @@ impl<W: Write> Write for BgzfWriter<W> {
 // BAM encoding helpers
 // ---------------------------------------------------------------------------
 
-fn cigar_code(op: u8) -> u32 {
+pub(crate) fn cigar_code(op: u8) -> u32 {
     match op {
         b'M' => 0,
         b'I' => 1,
@@ -147,7 +147,7 @@ fn cigar_code(op: u8) -> u32 {
     }
 }
 
-fn seq_nibble(b: u8) -> u8 {
+pub(crate) fn seq_nibble(b: u8) -> u8 {
     match b.to_ascii_uppercase() {
         b'=' => 0,
         b'A' => 1,
@@ -169,7 +169,7 @@ fn seq_nibble(b: u8) -> u8 {
 }
 
 /// BAI binning scheme (`reg2bin` from the SAM spec).
-fn reg2bin(beg: i32, end: i32) -> u16 {
+pub(crate) fn reg2bin(beg: i32, end: i32) -> u16 {
     let end = end - 1;
     if beg >> 14 == end >> 14 {
         return (((1 << 15) - 1) / 7 + (beg >> 14)) as u16;
@@ -184,7 +184,8 @@ fn reg2bin(beg: i32, end: i32) -> u16 {
         return (((1 << 6) - 1) / 7 + (beg >> 23)) as u16;
     }
     if beg >> 26 == end >> 26 {
-        return (((1 << 3) - 1) / 7 + (beg >> 26)) as u16;
+        // ((1 << 3) - 1) / 7 in the SAM specification's reg2bin, i.e. 1
+        return (1 + (beg >> 26)) as u16;
     }
     0
 }
@@ -292,6 +293,12 @@ impl<W: Write> BamWriter<W> {
         self.bgzf.write_all(&(body.len() as i32).to_le_bytes())?;
         self.bgzf.write_all(&body)?;
         Ok(())
+    }
+
+    /// Write pre-encoded BAM records (each already prefixed with its
+    /// `block_size`), e.g. produced in worker threads by [`crate::rec`].
+    pub fn write_raw(&mut self, bytes: &[u8]) -> io::Result<()> {
+        self.bgzf.write_all(bytes)
     }
 
     /// Encode all records for one read.

@@ -1,0 +1,13 @@
+key,read_set,read_set_label,mapper_id,mapper,reads,mapped_pct,correct_of_mapped_pct,mapq20_pct,mapq20_wrong,zero_error_pct,chimeras,chimeras_split
+ont_raw/wave,ont_raw,ONT raw,wave,Wave 2.1,6000,99.92,96.83,93.73,0,94.45,122,116
+ont_raw/bonefish,ont_raw,ONT raw,bonefish,bonefish 0.5.0,6000,99.5,97.04,93.58,0,94.3,122,114
+ont_raw/mm2pure,ont_raw,ONT raw,mm2pure,minimap2-pure-rs 0.5.3,6000,99.97,96.78,94.18,0,94.72,122,117
+ont_pol/wave,ont_pol,ONT polished,wave,Wave 2.1,6000,100.0,97.17,94.92,0,94.98,,
+ont_pol/bonefish,ont_pol,ONT polished,bonefish,bonefish 0.5.0,6000,100.0,97.27,94.82,0,95.35,,
+ont_pol/mm2pure,ont_pol,ONT polished,mm2pure,minimap2-pure-rs 0.5.3,6000,100.0,97.03,94.67,0,95.37,,
+hifi/wave,hifi,PacBio HiFi,wave,Wave 2.1,2000,100.0,98.15,96.7,0,97.4,,
+hifi/bonefish,hifi,PacBio HiFi,bonefish,bonefish 0.5.0,2000,100.0,98.15,96.0,0,96.8,,
+hifi/mm2pure,hifi,PacBio HiFi,mm2pure,minimap2-pure-rs 0.5.3,2000,100.0,98.15,96.0,0,96.8,,
+ill/wave,ill,"Illumina 2×150, as single-end",wave,Wave 2.1,100000,99.97,95.31,90.81,0,91.75,,
+ill/bonefish,ill,"Illumina 2×150, as single-end",bonefish,bonefish 0.5.0,100000,99.81,95.31,90.76,0,90.9,,
+ill/mm2pure,ill,"Illumina 2×150, as single-end",mm2pure,minimap2-pure-rs 0.5.3,100000,100.0,95.34,92.27,2,0.0,,

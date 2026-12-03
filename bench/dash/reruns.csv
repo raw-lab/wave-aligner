@@ -1,0 +1,11 @@
+key,what,before,after,unit
+s347_index_wave,"347 Mb index build, Wave 2.1: first pass → rerun",15.67,5.64,s
+s347_index_bonefish,"347 Mb index build, bonefish 0.5.0: first pass → rerun",6.83,5.93,s
+s347_index_mm2pure,"347 Mb index build, minimap2-pure-rs 0.5.3: first pass → rerun",9.95,8.7,s
+t2t_index_wave_1,"3.12 Gb index build, Wave 2.1: matrix run → standalone rerun 1",61.05,63.3,s
+t2t_index_wave_2,"3.12 Gb index build, Wave 2.1: matrix run → standalone rerun 2",61.05,59.69,s
+t2t_index_wave_3,"3.12 Gb index build, Wave 2.1: matrix run → standalone rerun 3",61.05,61.05,s
+build_wave_ill,"Illumina, index built on the fly, Wave 2.1: before → after the short-read fix",1.36,1.36,s
+pre_wave_ill,"Illumina, prebuilt index, Wave 2.1: before → after the short-read fix",0.86,0.86,s
+ill_correct_of_mapped,"Illumina correct among mapped, Wave 2.1: before → after the short-read fix",95.29,95.31,%
+ill_20k_wave,"Illumina 20,000-read subset, Wave 2.1: before → after the short-read fix",0.86,0.96,s

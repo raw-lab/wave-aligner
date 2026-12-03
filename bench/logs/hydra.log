@@ -1,0 +1,24 @@
+[wave] index ready: 1 contig(s), 7151165 minimizers, 62.2 MB, 0.11s
+[wave] 6000 reads, 5995 mapped (99.92%), preset ont, repeat occ>103 masked, 1.30s
+{
+ "plain": {
+  "mode": "wave align (rayon only)",
+  "wall_s": 1.44,
+  "sha256": "f92b4dbf850f92ab3b03b7f537b8db306550bbc5d8e79f14e91c98a1fdb67f13"
+ },
+ "local": {
+  "mode": "--hydra (local HydraMPP runtime)",
+  "wall_s": 1.6,
+  "sha256": "f92b4dbf850f92ab3b03b7f537b8db306550bbc5d8e79f14e91c98a1fdb67f13"
+ },
+ "host_client": {
+  "mode": "--hydra-host + 1 --hydra-client over localhost TCP (incl. 10 s accept window)",
+  "wall_s": 12.01,
+  "sha256": "f92b4dbf850f92ab3b03b7f537b8db306550bbc5d8e79f14e91c98a1fdb67f13"
+ }
+}
+           HydraMPP v1.0.0  •  mode: host  •  local CPUs: 1  •  local GPUs: 0
+HYDRA 07:03:18 [vm]:	starting HydraMPP v1.0.0 (host, 1 local CPUs, 0 local GPUs [], cpu-pool=off)
+HYDRA 07:03:18 [vm]:	HOST INFO: waiting 10s for clients on port 24515
+HYDRA 07:03:19 [vm]:	HOST accepted vm(1) (127.0.0.1:58896) offering 1 CPUs, 0 GPUs
+HYDRA 07:03:28 [vm]:	HOST INFO: accept window closed; 1 client(s) joined

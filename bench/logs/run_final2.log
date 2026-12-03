@@ -1,0 +1,26 @@
+[18:26:41] chr21 + 347 Mb matrix
+50 jobs
+[18:33:17] T2T-sized reference
+[18:37:45] Wave 1.2.0 vs 2.0 on the same subsets
+[18:38:57] SAM validation of every chr21 output
+wave ont_raw 6132
+wave ont_pol 6000
+wave hifi 2000
+wave ill 100000
+wave real10k 14115
+wave real200mb 56587
+bonefish ont_raw 7180
+bonefish ont_pol 6928
+bonefish hifi 2292
+bonefish ill 121342
+bonefish real10k 21458
+bonefish real200mb 81369
+mm2pure ont_raw 7221
+mm2pure ont_pol 6978
+mm2pure hifi 2292
+mm2pure ill 100000
+mm2pure real10k 25871
+mm2pure real200mb 96719
+[18:39:25] HydraMPP equivalence
+[18:39:40] identity distribution
+[18:39:41] done

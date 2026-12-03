@@ -39,7 +39,8 @@ pub struct FastxReader {
     line: String,
 }
 
-fn open_maybe_gz(path: &Path) -> io::Result<Box<dyn Read>> {
+/// Open a file, transparently inflating gzip (detected by its magic bytes).
+pub fn open_maybe_gz(path: &Path) -> io::Result<Box<dyn Read>> {
     let mut f = File::open(path)?;
     let mut magic = [0u8; 2];
     let n = f.read(&mut magic)?;

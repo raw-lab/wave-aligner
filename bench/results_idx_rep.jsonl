@@ -1,0 +1,6 @@
+{"id": "idx/wave/s347#r1", "wall_s": 6.22, "peak_rss_mb": 796.1, "exit": 0, "timed_out": false}
+{"id": "idx/wave/s347#r2", "wall_s": 5.64, "peak_rss_mb": 796.0, "exit": 0, "timed_out": false}
+{"id": "idx/wave/s347#r3", "wall_s": 5.59, "peak_rss_mb": 796.1, "exit": 0, "timed_out": false}
+{"id": "t2t/idx/wave#r1", "wall_s": 63.3, "peak_rss_mb": 3808.4, "exit": 0, "timed_out": false}
+{"id": "t2t/idx/wave#r2", "wall_s": 59.69, "peak_rss_mb": 3808.4, "exit": 0, "timed_out": false}
+{"id": "t2t/idx/wave#r3", "wall_s": 61.05, "peak_rss_mb": 3808.2, "exit": 0, "timed_out": false}

@@ -1,0 +1,37 @@
+run,read_set,read_set_label,origin,reads,read_mb,mapper_id,mapper,preset,index,wall_s,peak_ram_mb,reads_per_s
+ont_raw/wave/build,ont_raw,ONT raw,simulated,6000,23.5,wave,Wave 2.1,ont,built on the fly,1.67,135,3593
+ont_raw/bonefish/build,ont_raw,ONT raw,simulated,6000,23.5,bonefish,bonefish 0.5.0,dna,built on the fly,2.38,376,2521
+ont_raw/mm2pure/build,ont_raw,ONT raw,simulated,6000,23.5,mm2pure,minimap2-pure-rs 0.5.3,map-ont,built on the fly,8.44,476,711
+ont_raw/wave/pre,ont_raw,ONT raw,simulated,6000,23.5,wave,Wave 2.1,ont,prebuilt,1.21,81,4959
+ont_raw/bonefish/pre,ont_raw,ONT raw,simulated,6000,23.5,bonefish,bonefish 0.5.0,dna,prebuilt,1.71,263,3509
+ont_raw/mm2pure/pre,ont_raw,ONT raw,simulated,6000,23.5,mm2pure,minimap2-pure-rs 0.5.3,map-ont,prebuilt,8.23,397,729
+ont_pol/wave/build,ont_pol,ONT polished,simulated,6000,23.4,wave,Wave 2.1,ont-hq,built on the fly,1.63,135,3681
+ont_pol/bonefish/build,ont_pol,ONT polished,simulated,6000,23.4,bonefish,bonefish 0.5.0,dna,built on the fly,2.08,351,2885
+ont_pol/mm2pure/build,ont_pol,ONT polished,simulated,6000,23.4,mm2pure,minimap2-pure-rs 0.5.3,map-ont,built on the fly,9.24,421,649
+ont_pol/wave/pre,ont_pol,ONT polished,simulated,6000,23.4,wave,Wave 2.1,ont-hq,prebuilt,0.86,80,6977
+ont_pol/bonefish/pre,ont_pol,ONT polished,simulated,6000,23.4,bonefish,bonefish 0.5.0,dna,prebuilt,1.46,239,4110
+ont_pol/mm2pure/pre,ont_pol,ONT polished,simulated,6000,23.4,mm2pure,minimap2-pure-rs 0.5.3,map-ont,prebuilt,7.57,337,793
+hifi/wave/build,hifi,PacBio HiFi,simulated,2000,31.0,wave,Wave 2.1,hifi,built on the fly,1.86,135,1075
+hifi/bonefish/build,hifi,PacBio HiFi,simulated,2000,31.0,bonefish,bonefish 0.5.0,hifi,built on the fly,2.38,382,840
+hifi/mm2pure/build,hifi,PacBio HiFi,simulated,2000,31.0,mm2pure,minimap2-pure-rs 0.5.3,map-hifi,built on the fly,7.47,373,268
+hifi/wave/pre,hifi,PacBio HiFi,simulated,2000,31.0,wave,Wave 2.1,hifi,prebuilt,1.16,76,1724
+hifi/bonefish/pre,hifi,PacBio HiFi,simulated,2000,31.0,bonefish,bonefish 0.5.0,hifi,prebuilt,1.76,269,1136
+hifi/mm2pure/pre,hifi,PacBio HiFi,simulated,2000,31.0,mm2pure,minimap2-pure-rs 0.5.3,map-hifi,prebuilt,6.48,331,309
+ill/wave/build,ill,"Illumina 2×150, as single-end",simulated,100000,15.0,wave,Wave 2.1,sr,built on the fly,1.36,135,73529
+ill/bonefish/build,ill,"Illumina 2×150, as single-end",simulated,100000,15.0,bonefish,bonefish 0.5.0,dna,built on the fly,2.07,538,48309
+ill/mm2pure/build,ill,"Illumina 2×150, as single-end",simulated,100000,15.0,mm2pure,minimap2-pure-rs 0.5.3,sr,built on the fly,3.12,393,32051
+ill/wave/pre,ill,"Illumina 2×150, as single-end",simulated,100000,15.0,wave,Wave 2.1,sr,prebuilt,0.86,73,116279
+ill/bonefish/pre,ill,"Illumina 2×150, as single-end",simulated,100000,15.0,bonefish,bonefish 0.5.0,dna,prebuilt,1.36,435,73529
+ill/mm2pure/pre,ill,"Illumina 2×150, as single-end",simulated,100000,15.0,mm2pure,minimap2-pure-rs 0.5.3,sr,prebuilt,2.41,319,41494
+real10k/wave/build,real10k,"Real ONT DG3e6, 10k subset",real,10000,39.8,wave,Wave 2.1,ont,built on the fly,3.57,135,2801
+real10k/bonefish/build,real10k,"Real ONT DG3e6, 10k subset",real,10000,39.8,bonefish,bonefish 0.5.0,dna,built on the fly,6.11,574,1637
+real10k/mm2pure/build,real10k,"Real ONT DG3e6, 10k subset",real,10000,39.8,mm2pure,minimap2-pure-rs 0.5.3,map-ont,built on the fly,28.6,1248,350
+real10k/wave/pre,real10k,"Real ONT DG3e6, 10k subset",real,10000,39.8,wave,Wave 2.1,ont,prebuilt,3.01,86,3322
+real10k/bonefish/pre,real10k,"Real ONT DG3e6, 10k subset",real,10000,39.8,bonefish,bonefish 0.5.0,dna,prebuilt,5.17,463,1934
+real10k/mm2pure/pre,real10k,"Real ONT DG3e6, 10k subset",real,10000,39.8,mm2pure,minimap2-pure-rs 0.5.3,map-ont,prebuilt,27.33,1160,366
+real200mb/wave/build,real200mb,"Real ONT DG3e6, 200 MB subset",real,47994,95.4,wave,Wave 2.1,ont,built on the fly,7.63,135,6290
+real200mb/bonefish/build,real200mb,"Real ONT DG3e6, 200 MB subset",real,47994,95.4,bonefish,bonefish 0.5.0,dna,built on the fly,12.36,753,3883
+real200mb/mm2pure/build,real200mb,"Real ONT DG3e6, 200 MB subset",real,47994,95.4,mm2pure,minimap2-pure-rs 0.5.3,map-ont,built on the fly,62.9,1483,763
+real200mb/wave/pre,real200mb,"Real ONT DG3e6, 200 MB subset",real,47994,95.4,wave,Wave 2.1,ont,prebuilt,7.18,81,6684
+real200mb/bonefish/pre,real200mb,"Real ONT DG3e6, 200 MB subset",real,47994,95.4,bonefish,bonefish 0.5.0,dna,prebuilt,11.28,656,4255
+real200mb/mm2pure/pre,real200mb,"Real ONT DG3e6, 200 MB subset",real,47994,95.4,mm2pure,minimap2-pure-rs 0.5.3,map-ont,prebuilt,61.83,1407,776

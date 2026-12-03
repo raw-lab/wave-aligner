@@ -1,0 +1,6 @@
+aligner,reads,mapped_pct,transcript_correct_pct,gene_correct_pct,alignments_per_mapped_read,wrong_gene_reads,wrong_gene_true_gene_scores_as_high,wall_s,peak_mb
+Wave 2.1,1000000,99.91,53.36,96.4,8.93,35107,35062,17.61,23.6
+bowtie2 2.5.5,1000000,100.0,46.36,96.97,8.48,,,150.11,40.4
+bwa 0.7.19,1000000,100.0,46.3,96.99,8.36,,,65.1,350.6
+minimap2 2.31 (C),1000000,100.0,46.36,96.98,9.1,,,36.44,879.8
+minimap2-pure-rs 0.5.3,1000000,100.0,46.36,96.98,9.1,,,49.29,2752.6

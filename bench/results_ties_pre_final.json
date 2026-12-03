@@ -1,0 +1,48 @@
+{
+ "ont_raw": {
+  "wave_wrong_other_right": 104,
+  "max_mapq": 3,
+  "mapq_counts": {
+   "0": 103,
+   "3": 1
+  },
+  "tie": 103,
+  "true_locus_scores_lower": 1,
+  "true_locus_scores_higher": 0,
+  "true_locus_not_among_alternatives": 0
+ },
+ "ont_pol": {
+  "wave_wrong_other_right": 94,
+  "max_mapq": 0,
+  "mapq_counts": {
+   "0": 94
+  },
+  "tie": 94,
+  "true_locus_scores_lower": 0,
+  "true_locus_scores_higher": 0,
+  "true_locus_not_among_alternatives": 0
+ },
+ "hifi": {
+  "wave_wrong_other_right": 8,
+  "max_mapq": 0,
+  "mapq_counts": {
+   "0": 8
+  },
+  "tie": 8,
+  "true_locus_scores_lower": 0,
+  "true_locus_scores_higher": 0,
+  "true_locus_not_among_alternatives": 0
+ },
+ "ill": {
+  "wave_wrong_other_right": 2595,
+  "max_mapq": 1,
+  "mapq_counts": {
+   "0": 2588,
+   "1": 7
+  },
+  "tie": 2582,
+  "true_locus_scores_lower": 0,
+  "true_locus_scores_higher": 0,
+  "true_locus_not_among_alternatives": 13
+ }
+}
